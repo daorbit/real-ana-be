@@ -3,7 +3,7 @@ export type WidgetSpan = 1 | 2 | 3 | 4;
 export type CatalogWidget = {
   id: string;
   label: string;
-  group: "Metrics" | "Charts" | "Breakdowns" | "Search";
+  group: "Metrics" | "Charts" | "Breakdowns" | "Search" | "Google Analytics";
   description: string;
   span: WidgetSpan;
 };
@@ -53,6 +53,21 @@ export const DASHBOARD_WIDGETS: CatalogWidget[] = [
   { id: "searchPages", label: "Top pages in Google", group: "Search", description: "Pages earning the most search clicks", span: 2 },
   { id: "searchRankings", label: "Ranking positions", group: "Search", description: "How many queries rank top 3, page 1 and beyond", span: 2 },
   { id: "searchOpportunities", label: "Quick wins", group: "Search", description: "Queries close to page one worth improving", span: 2 },
+
+  { id: "gaUsers", label: "GA4 users", group: "Google Analytics", description: "Active users from Google Analytics", span: 1 },
+  { id: "gaNewUsers", label: "GA4 new users", group: "Google Analytics", description: "First-time users from Google Analytics", span: 1 },
+  { id: "gaSessions", label: "GA4 sessions", group: "Google Analytics", description: "Sessions from Google Analytics", span: 1 },
+  { id: "gaViews", label: "GA4 views", group: "Google Analytics", description: "Page and screen views from Google Analytics", span: 1 },
+  { id: "gaEngagement", label: "GA4 engagement rate", group: "Google Analytics", description: "Share of engaged sessions", span: 1 },
+  { id: "gaAvgSession", label: "GA4 avg. session", group: "Google Analytics", description: "Average session length", span: 1 },
+  { id: "gaKeyEventTotal", label: "GA4 key events", group: "Google Analytics", description: "Conversions marked as key events", span: 1 },
+  { id: "gaRealtime", label: "GA4 active now", group: "Google Analytics", description: "Users active in the last 30 minutes", span: 1 },
+  { id: "gaTrend", label: "GA4 traffic", group: "Google Analytics", description: "Users and sessions over time from Google Analytics", span: 4 },
+  { id: "gaPages", label: "GA4 top pages", group: "Google Analytics", description: "Most viewed pages in Google Analytics", span: 2 },
+  { id: "gaChannels", label: "GA4 channels", group: "Google Analytics", description: "Sessions by default channel group", span: 2 },
+  { id: "gaCountries", label: "GA4 countries", group: "Google Analytics", description: "Users by country", span: 2 },
+  { id: "gaDevices", label: "GA4 devices", group: "Google Analytics", description: "Desktop, mobile and tablet users", span: 2 },
+  { id: "gaKeyEvents", label: "GA4 top key events", group: "Google Analytics", description: "Which key events happen most", span: 2 },
 ];
 
 export const DASHBOARD_WIDGET_MAP = new Map(DASHBOARD_WIDGETS.map((w) => [w.id, w]));

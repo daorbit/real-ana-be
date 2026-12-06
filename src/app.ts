@@ -31,6 +31,8 @@ import plansPublicRoutes from "./http/routes/plans-public.js";
 import seoRoutes from "./http/routes/seo.js";
 import searchConsoleRoutes from "./http/routes/search-console.js";
 import searchConsoleAuthRoutes from "./http/routes/search-console-auth.js";
+import googleAnalyticsRoutes from "./http/routes/google-analytics.js";
+import googleAnalyticsAuthRoutes from "./http/routes/google-analytics-auth.js";
 import competitorRoutes from "./http/routes/competitors.js";
 import competitorBriefRoutes from "./http/routes/competitor-brief.js";
 import workspaceAppRoutes from "./http/routes/workspace-apps.js";
@@ -236,6 +238,7 @@ app.use("/auth/instagram", instagramRoutes);
 app.use("/api/auth/google-business", googleReviewsRoutes);
 
 app.use("/api/auth/search-console", searchConsoleAuthRoutes);
+app.use("/api/auth/google-analytics", googleAnalyticsAuthRoutes);
 
 // Scheduled social posts. Scoped to the signed-in user rather than a workspace
 // prefix: a schedule publishes with that user's own LinkedIn token.
@@ -254,6 +257,7 @@ app.use("/api/workspaces", dashboardCors, requireUnlocked, invoicesTokenRoutes);
 
 app.use("/api/workspaces", dashboardCors, requireUnlocked, seoRoutes);
 app.use("/api/workspaces", dashboardCors, requireUnlocked, searchConsoleRoutes);
+app.use("/api/workspaces", dashboardCors, requireUnlocked, googleAnalyticsRoutes);
 
 app.use("/api/workspaces", dashboardCors, requireUnlocked, competitorRoutes);
 app.use("/api/workspaces", dashboardCors, requireUnlocked, workspaceAppRoutes);

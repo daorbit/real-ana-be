@@ -88,6 +88,8 @@ export const AUDIT_ACTIONS = {
   "search_console.disconnected": "seo",
   "search_console.linked": "seo",
   "search_console.unlinked": "seo",
+  "google_analytics.disconnected": "seo",
+  "google_analytics.property_set": "seo",
   "sitemap.submitted": "seo",
   "sitemap.removed": "seo",
 

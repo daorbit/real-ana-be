@@ -182,6 +182,9 @@ export const ROUTE_RULES: RouteRule[] = [
   { method: "DELETE", pattern: route(`${SITE}/search-console/sitemaps`), action: "sitemap.removed", kind: "sitemap" },
   { method: "POST", pattern: route(`${SITE}/search-console/refresh`), action: null },
   { method: "POST", pattern: route(`${SITE}/search-console/indexing/check`), action: null },
+
+  { method: "DELETE", pattern: route("/google-analytics"), action: "google_analytics.disconnected", kind: "google_analytics" },
+  { method: "PUT", pattern: route("/google-analytics/property"), action: "google_analytics.property_set", kind: "google_analytics" },
 ];
 
 export const SKIPPED_PREFIXES = ["/orbit", "/audit"];

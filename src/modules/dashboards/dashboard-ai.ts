@@ -33,7 +33,7 @@ const MAX_WIDGETS = 24;
 const SPANS: WidgetSpan[] = [1, 2, 3, 4];
 
 function catalog(): string {
-  const groups = ["Metrics", "Charts", "Breakdowns", "Search"] as const;
+  const groups = ["Metrics", "Charts", "Breakdowns", "Search", "Google Analytics"] as const;
   return groups
     .map((group) => {
       const rows = DASHBOARD_WIDGETS.filter((w) => w.group === group).map(

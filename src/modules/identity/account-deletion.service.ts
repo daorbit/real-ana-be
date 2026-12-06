@@ -21,6 +21,8 @@ import { SearchConsoleConnection } from "../seo/models/SearchConsoleConnection.j
 import { AuditLog } from "../audit/models/AuditLog.js";
 import { disconnectGoogleReviews } from "../reviews/connection.service.js";
 import { disconnectSearchConsole } from "../seo/search-console-connection.service.js";
+import { AnalyticsConnection } from "../google-analytics/models/AnalyticsConnection.js";
+import { disconnectGoogleAnalytics } from "../google-analytics/analytics-connection.service.js";
 import { purgeWorkspaces } from "../workspace/purge.service.js";
 import { purgeGrantsFor } from "../mcp-oauth/grant.service.js";
 import { revokeLinkedInToken } from "../../infra/http-client/linkedin-auth.js";
@@ -41,15 +43,17 @@ async function ownedWorkspaceIds(userId: string): Promise<string[]> {
 }
 
 async function revokePersonalGrants(userId: string): Promise<void> {
-  const [googleConnections, searchConnections, social] = await Promise.all([
+  const [googleConnections, searchConnections, analyticsConnections, social] = await Promise.all([
     GoogleConnection.find({ userId }).select("workspaceId").lean(),
     SearchConsoleConnection.find({ userId }).select("workspaceId").lean(),
+    AnalyticsConnection.find({ userId }).select("workspaceId").lean(),
     SocialConnection.find({ userId, provider: "linkedin" }).select("+accessToken").lean(),
   ]);
 
   await Promise.all([
     ...googleConnections.map((c) => disconnectGoogleReviews(String(c.workspaceId))),
     ...searchConnections.map((c) => disconnectSearchConsole(String(c.workspaceId))),
+    ...analyticsConnections.map((c) => disconnectGoogleAnalytics(String(c.workspaceId))),
     ...social.map((c) => {
       const token = decryptSecret(String(c.accessToken ?? ""));
       return token ? revokeLinkedInToken(token) : null;
