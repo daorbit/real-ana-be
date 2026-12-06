@@ -1,101 +1,47 @@
-import {
-  buildGoogleAuthorizeUrl,
-  exchangeGoogleCode,
-  googleGetJson,
-  googlePostJson,
-  refreshGoogleToken,
-  type GoogleClientConfig,
-  type GoogleTokens,
-} from "./google-oauth.js";
+import { googleGetJson, googlePostJson } from "./google-oauth.js";
+import { serviceAccountToken } from "./google-service-account.js";
 
 const ADMIN_API = "https://analyticsadmin.googleapis.com/v1beta";
 const DATA_API = "https://analyticsdata.googleapis.com/v1beta";
 
 export const ANALYTICS_READONLY_SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
-const ANALYTICS_FULL_SCOPE = "https://www.googleapis.com/auth/analytics";
 
-const REQUESTED_SCOPES = ["openid", "email", ANALYTICS_READONLY_SCOPE].join(" ");
-
-function config(): GoogleClientConfig {
-  return {
-    clientId: process.env.GOOGLE_GSC_CLIENT_ID ?? "",
-    clientSecret: process.env.GOOGLE_GSC_CLIENT_SECRET ?? "",
-    redirectUri: analyticsRedirectUri(),
-  };
+export function analyticsToken(): Promise<string> {
+  return serviceAccountToken(ANALYTICS_READONLY_SCOPE);
 }
 
-export function analyticsRedirectUri(): string {
-  return (
-    process.env.GOOGLE_GA_REDIRECT_URI ??
-    `${process.env.PUBLIC_BASE_URL ?? "http://localhost:4000"}/api/auth/google-analytics/callback`
-  );
-}
-
-export function missingAnalyticsConfig(): string[] {
-  const missing: string[] = [];
-  if (!process.env.GOOGLE_GSC_CLIENT_ID) missing.push("GOOGLE_GSC_CLIENT_ID");
-  if (!process.env.GOOGLE_GSC_CLIENT_SECRET) missing.push("GOOGLE_GSC_CLIENT_SECRET");
-  return missing;
-}
-
-export function buildAnalyticsAuthorizeUrl(state: string): string {
-  return buildGoogleAuthorizeUrl(config(), REQUESTED_SCOPES, state);
-}
-
-export function exchangeAnalyticsCode(code: string): Promise<GoogleTokens> {
-  return exchangeGoogleCode(config(), code);
-}
-
-export function refreshAnalyticsToken(refreshToken: string): Promise<GoogleTokens> {
-  return refreshGoogleToken(config(), refreshToken);
-}
-
-export function hasAnalyticsScope(scope: string): boolean {
-  const granted = scope.split(/\s+/);
-  return granted.includes(ANALYTICS_READONLY_SCOPE) || granted.includes(ANALYTICS_FULL_SCOPE);
-}
-
-export type AnalyticsPropertySummary = {
+export type AnalyticsPropertyDetails = {
   propertyId: string;
   displayName: string;
-  accountName: string;
+  webHosts: string[];
 };
 
-type RawAccountSummaries = {
-  accountSummaries?: Array<{
-    displayName?: string;
-    propertySummaries?: Array<{ property?: string; displayName?: string }>;
-  }>;
-  nextPageToken?: string;
-};
-
-const MAX_SUMMARY_PAGES = 5;
-
-export async function listAnalyticsProperties(accessToken: string): Promise<AnalyticsPropertySummary[]> {
-  const properties: AnalyticsPropertySummary[] = [];
-  let pageToken: string | undefined;
-
-  for (let page = 0; page < MAX_SUMMARY_PAGES; page++) {
-    const data = await googleGetJson<RawAccountSummaries>(`${ADMIN_API}/accountSummaries`, accessToken, {
-      pageSize: 200,
-      ...(pageToken ? { pageToken } : {}),
-    });
-    for (const account of data.accountSummaries ?? []) {
-      for (const property of account.propertySummaries ?? []) {
-        const propertyId = String(property.property ?? "").replace(/^properties\//, "");
-        if (!propertyId) continue;
-        properties.push({
-          propertyId,
-          displayName: String(property.displayName ?? propertyId),
-          accountName: String(account.displayName ?? ""),
-        });
-      }
-    }
-    pageToken = data.nextPageToken;
-    if (!pageToken) break;
+function hostOfUri(uri: string): string {
+  try {
+    return new URL(/^https?:\/\//i.test(uri) ? uri : `https://${uri}`).hostname.toLowerCase();
+  } catch {
+    return "";
   }
+}
 
-  return properties;
+export async function getAnalyticsPropertyDetails(
+  accessToken: string,
+  propertyId: string,
+): Promise<AnalyticsPropertyDetails> {
+  const [property, streams] = await Promise.all([
+    googleGetJson<{ displayName?: string }>(`${ADMIN_API}/properties/${propertyId}`, accessToken),
+    googleGetJson<{ dataStreams?: Array<{ type?: string; webStreamData?: { defaultUri?: string } }> }>(
+      `${ADMIN_API}/properties/${propertyId}/dataStreams`,
+      accessToken,
+      { pageSize: 50 },
+    ),
+  ]);
+
+  const webHosts = (streams.dataStreams ?? [])
+    .map((stream) => hostOfUri(String(stream.webStreamData?.defaultUri ?? "")))
+    .filter(Boolean);
+
+  return { propertyId, displayName: String(property.displayName ?? propertyId), webHosts };
 }
 
 export type AnalyticsDateRange = { startDate: string; endDate: string; name?: string };

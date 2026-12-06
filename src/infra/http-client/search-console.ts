@@ -1,29 +1,9 @@
-import {
-  buildGoogleAuthorizeUrl,
-  exchangeGoogleCode,
-  googleGetJson,
-  googlePostJson,
-  googleSend,
-  refreshGoogleToken,
-  type GoogleClientConfig,
-  type GoogleTokens,
-} from "./google-oauth.js";
+import { googleGetJson, googlePostJson, googleSend } from "./google-oauth.js";
+import { serviceAccountToken } from "./google-service-account.js";
 
 const WEBMASTERS_API = "https://www.googleapis.com/webmasters/v3";
-const USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 
 export const SEARCH_CONSOLE_SCOPE = "https://www.googleapis.com/auth/webmasters";
-const SEARCH_CONSOLE_READONLY_SCOPE = "https://www.googleapis.com/auth/webmasters.readonly";
-
-const REQUESTED_SCOPES = ["openid", "email", SEARCH_CONSOLE_SCOPE].join(" ");
-
-function config(): GoogleClientConfig {
-  return {
-    clientId: process.env.GOOGLE_GSC_CLIENT_ID ?? "",
-    clientSecret: process.env.GOOGLE_GSC_CLIENT_SECRET ?? "",
-    redirectUri: searchConsoleRedirectUri(),
-  };
-}
 
 export function searchConsoleRedirectUri(): string {
   return (
@@ -32,44 +12,8 @@ export function searchConsoleRedirectUri(): string {
   );
 }
 
-export function missingSearchConsoleConfig(): string[] {
-  const missing: string[] = [];
-  if (!process.env.GOOGLE_GSC_CLIENT_ID) missing.push("GOOGLE_GSC_CLIENT_ID");
-  if (!process.env.GOOGLE_GSC_CLIENT_SECRET) missing.push("GOOGLE_GSC_CLIENT_SECRET");
-  if (!searchConsoleRedirectUri()) missing.push("GOOGLE_GSC_REDIRECT_URI");
-  return missing;
-}
-
-export function buildSearchConsoleAuthorizeUrl(state: string): string {
-  return buildGoogleAuthorizeUrl(config(), REQUESTED_SCOPES, state);
-}
-
-export function exchangeSearchConsoleCode(code: string): Promise<GoogleTokens> {
-  return exchangeGoogleCode(config(), code);
-}
-
-export function refreshSearchConsoleToken(refreshToken: string): Promise<GoogleTokens> {
-  return refreshGoogleToken(config(), refreshToken);
-}
-
-export function hasSearchConsoleScope(scope: string): boolean {
-  const granted = scope.split(/\s+/);
-  return granted.includes(SEARCH_CONSOLE_SCOPE) || granted.includes(SEARCH_CONSOLE_READONLY_SCOPE);
-}
-
-export function canWriteSearchConsole(scope: string): boolean {
-  return scope.split(/\s+/).includes(SEARCH_CONSOLE_SCOPE);
-}
-
-export async function fetchGoogleProfile(
-  accessToken: string,
-): Promise<{ sub: string; email: string } | null> {
-  try {
-    const data = await googleGetJson<{ sub?: string; email?: string }>(USERINFO_URL, accessToken);
-    return data.sub ? { sub: data.sub, email: data.email ?? "" } : null;
-  } catch {
-    return null;
-  }
+export function searchConsoleToken(): Promise<string> {
+  return serviceAccountToken(SEARCH_CONSOLE_SCOPE);
 }
 
 export type SearchConsoleSite = {

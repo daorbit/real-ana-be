@@ -19,6 +19,7 @@ export type GoogleErrorKind =
   | "not_found"
   | "unavailable"
   | "unreadable"
+  | "not_configured"
   | "unknown";
 
 export class GoogleApiError extends Error {

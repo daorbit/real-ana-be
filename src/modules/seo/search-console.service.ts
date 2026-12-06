@@ -6,15 +6,16 @@ import {
   inspectSearchConsoleUrl,
   listSearchConsoleSitemaps,
   querySearchAnalytics,
-  refreshSearchConsoleToken,
+  SEARCH_CONSOLE_SCOPE,
+  searchConsoleToken,
   type SearchAnalyticsFilter,
   type SearchAnalyticsRow,
   type SearchConsoleSitemap,
   type SearchType,
   type SearchUrlInspection,
 } from "../../infra/http-client/search-console.js";
-import { decryptSecret, encryptSecret, readStoredSecret } from "../../shared/utils/crypto-box.js";
-import { isProductionDeployment } from "../../shared/utils/deployment.js";
+import { forgetServiceAccountToken, serviceAccountEmail } from "../../infra/http-client/google-service-account.js";
+import { hostOf } from "../../shared/utils/site-host.js";
 import { loadBrandedSplit, type BrandedSplit } from "./search-branded.js";
 import { cached, forgetCached, hashKey, isCached, type SiteRef } from "./search-cache.js";
 import { filtersKey, withoutDimension } from "./search-filters.js";
@@ -27,11 +28,6 @@ export { clampType, SEARCH_TYPES, typeHasQueries } from "./search-types.js";
 
 const TOP_ROWS = 10;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const SIGNED_OUT_MESSAGE =
-  "The Google sign-in for Search visibility has expired. A workspace admin needs to sign in again.";
-const UNREADABLE_MESSAGE =
-  "The saved Google sign-in for Search visibility can no longer be read. A workspace admin needs to reconnect it.";
-
 export const PERFORMANCE_RANGES = [7, 28, 90, 180, 365, 480] as const;
 
 export function clampRange(value: unknown): number {
@@ -39,124 +35,43 @@ export function clampRange(value: unknown): number {
   return (PERFORMANCE_RANGES as readonly number[]).includes(days) ? days : 28;
 }
 
-export async function usableSearchConsoleToken(connectionId: string): Promise<string> {
-  const connection = await SearchConsoleConnection.findById(connectionId).select(
-    "+accessToken +refreshToken",
-  );
-  if (!connection) throw new GoogleApiError("not_found", 404, "connection not found");
-
-  const expiresAt = connection.get("expiresAt") as Date | undefined;
-  if (expiresAt instanceof Date && expiresAt.getTime() > Date.now()) {
-    const token = decryptSecret(String(connection.get("accessToken") ?? ""));
-    if (token) return token;
-  }
-
-  const storedRefresh = readStoredSecret(connection.get("refreshToken"));
-  if (!storedRefresh.ok && storedRefresh.reason === "missing") {
-    console.warn(`[search-console] connection ${connectionId} has no refresh token — marking signed out`);
-    await markRevoked(connectionId, SIGNED_OUT_MESSAGE);
-    throw new GoogleApiError("revoked", 409, "no refresh token stored");
-  }
-  if (!storedRefresh.ok) {
-    if (isProductionDeployment()) {
-      console.error(
-        `[search-console] connection ${connectionId} refresh token cannot be decrypted with the production key — marking signed out so an admin reconnects`,
-      );
-      await markRevoked(connectionId, UNREADABLE_MESSAGE);
-      throw new GoogleApiError("revoked", 409, "stored Google credentials cannot be read");
-    }
-    console.error(
-      `[search-console] connection ${connectionId} refresh token cannot be decrypted here — TOKEN_ENCRYPTION_KEY differs from the server that connected it; leaving the connection untouched`,
-    );
-    throw new GoogleApiError("unreadable", 503, "stored Google credentials cannot be read by this server");
-  }
-
-  try {
-    const tokens = await refreshSearchConsoleToken(storedRefresh.value);
-    await SearchConsoleConnection.updateOne(
-      { _id: connectionId },
-      {
-        accessToken: encryptSecret(tokens.accessToken),
-        expiresAt: tokens.expiresAt,
-        ...(tokens.refreshToken ? { refreshToken: encryptSecret(tokens.refreshToken) } : {}),
-        ...(tokens.scope ? { scope: tokens.scope } : {}),
-        status: "active",
-        statusMessage: "",
-      },
-    );
-    return tokens.accessToken;
-  } catch (err) {
-    if (err instanceof GoogleApiError && err.kind === "revoked") {
-      console.warn(`[search-console] connection ${connectionId} refresh rejected by Google (${err.message}) — marking signed out`);
-      await markRevoked(connectionId, SIGNED_OUT_MESSAGE);
-    }
-    throw err;
-  }
-}
-
-async function markRevoked(connectionId: string, message: string): Promise<void> {
-  await SearchConsoleConnection.updateOne(
-    { _id: connectionId },
-    { status: "revoked", statusMessage: message },
-  );
-}
-
 function isRevoked(err: unknown): boolean {
   return err instanceof GoogleApiError && err.kind === "revoked";
 }
 
-export async function withGoogleSession<T>(connectionId: string, run: () => Promise<T>): Promise<T> {
+export async function withGoogleSession<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
     if (!isRevoked(err)) throw err;
   }
-
-  await SearchConsoleConnection.updateOne({ _id: connectionId }, { expiresAt: new Date(0) });
-  try {
-    return await run();
-  } catch (err) {
-    if (isRevoked(err)) {
-      console.warn(`[search-console] connection ${connectionId} still unauthorised after a fresh token (${err instanceof Error ? err.message : ""}) — marking signed out`);
-      await markRevoked(connectionId, SIGNED_OUT_MESSAGE);
-    }
-    throw err;
-  }
+  forgetServiceAccountToken(SEARCH_CONSOLE_SCOPE);
+  return run();
 }
 
 export function explainSearchConsoleError(err: unknown): string {
   if (!(err instanceof GoogleApiError)) return "Search Console data could not be loaded. Please try again.";
 
   switch (err.kind) {
-    case "revoked":
-      return "Google access was revoked. Reconnect Search Console to continue.";
     case "quota":
       return "Google's Search Console limit was reached. Try again in a little while.";
     case "not_enabled":
       return "The Search Console API is not enabled for this deployment's Google project.";
+    case "not_configured":
+      return "Search Console is not set up on this server yet.";
     case "forbidden":
-      return "The connected Google account no longer has access to this Search Console property.";
+    case "revoked":
+      return `Quantalog can't read this Search Console property. Add ${serviceAccountEmail() || "the Quantalog email"} in Search Console under Users and permissions.`;
     case "not_found":
       return "That Search Console property is no longer available.";
     case "unavailable":
       return "Google is temporarily unavailable. Please try again shortly.";
-    case "unreadable":
-      return "This server can't read the saved Google sign-in because its encryption key differs. Reconnect Search Console here or use the production key.";
     default:
       return "Search Console data could not be loaded. Please try again.";
   }
 }
 
-export function hostOf(value: string): string {
-  return String(value)
-    .trim()
-    .replace(/^sc-domain:/i, "")
-    .replace(/^https?:\/\//i, "")
-    .replace(/[/?#].*$/, "")
-    .replace(/:\d+$/, "")
-    .replace(/^www\./i, "")
-    .toLowerCase();
-}
+export { hostOf };
 
 export function propertyMatchesDomain(propertyUrl: string, domain: string): boolean {
   const siteHost = hostOf(domain);
@@ -177,7 +92,7 @@ type Metrics = { clicks: number; impressions: number; ctr: number; position: num
 export async function searchSiteRef(workspaceId: string, siteId: string): Promise<SiteRef | null> {
   const [link, connection] = await Promise.all([
     SearchConsoleProperty.findOne({ workspaceId, siteId }).select("propertyUrl"),
-    SearchConsoleConnection.findOne({ workspaceId }).select("_id status"),
+    SearchConsoleConnection.findOne({ workspaceId, via: "service_account" }).select("_id status"),
   ]);
   if (!link || !connection || connection.get("status") !== "active") return null;
   return {
@@ -369,7 +284,7 @@ function loadPerformance(
   filters: SearchAnalyticsFilter[],
 ): Promise<SearchPerformance> {
   return cached(site, `performance:${type}:${site.propertyUrl}:${days}${filtersKey(filters)}`, async () => {
-    const accessToken = await usableSearchConsoleToken(site.connectionId);
+    const accessToken = await searchConsoleToken();
     const range = periods(days);
     const base = { type, filters };
 
@@ -449,7 +364,7 @@ function loadBreakdown(
 
   const filters = dimension === "searchAppearance" ? withoutDimension(requested, "searchAppearance") : requested;
   return cached(site, `breakdown:${type}:${dimension}:${site.propertyUrl}:${days}${filtersKey(filters)}`, async () => {
-    const accessToken = await usableSearchConsoleToken(site.connectionId);
+    const accessToken = await searchConsoleToken();
     const range = periods(days);
     const rowLimit = ROW_LIMITS[dimension];
 
@@ -649,7 +564,7 @@ export function getSearchDrilldown(
   const extra = dimension === "query" ? withoutDimension(requested, "brandedClassification") : requested;
   const key = `drill:${type}:${dimension}:${days}:${hashKey(`${site.propertyUrl}|${value}`)}${filtersKey(extra)}`;
   return cached(site, key, async () => {
-    const accessToken = await usableSearchConsoleToken(site.connectionId);
+    const accessToken = await searchConsoleToken();
     const range = periods(days);
     const filters = [...extra, { dimension, operator: "equals" as const, expression: value }];
     const counterpart = dimension === "query" ? "page" : "query";
@@ -737,7 +652,7 @@ export function getSearchHourly(
     site,
     `hourly:${type}:${site.propertyUrl}${filtersKey(filters)}`,
     async () => {
-      const accessToken = await usableSearchConsoleToken(site.connectionId);
+      const accessToken = await searchConsoleToken();
       const now = new Date();
       const rows = await querySearchAnalytics(accessToken, site.propertyUrl, {
         startDate: isoDay(new Date(now.getTime() - 3 * DAY_MS)),
@@ -769,7 +684,7 @@ function sitemapsKey(site: SiteRef): string {
 
 export function getSearchSitemaps(site: SiteRef): Promise<SearchSitemaps> {
   return cached(site, sitemapsKey(site), async () => {
-    const accessToken = await usableSearchConsoleToken(site.connectionId);
+    const accessToken = await searchConsoleToken();
     const sitemaps = await listSearchConsoleSitemaps(accessToken, site.propertyUrl);
     return { sitemaps, fetchedAt: new Date().toISOString() };
   });
@@ -789,7 +704,7 @@ export function isInspectionCached(site: SiteRef, url: string): Promise<boolean>
 
 export function getSearchInspection(site: SiteRef, url: string): Promise<SearchInspection> {
   return cached(site, inspectionKey(site, url), async () => {
-    const accessToken = await usableSearchConsoleToken(site.connectionId);
+    const accessToken = await searchConsoleToken();
     const inspection = await inspectSearchConsoleUrl(accessToken, site.propertyUrl, url);
     return { ...inspection, url, fetchedAt: new Date().toISOString() };
   });

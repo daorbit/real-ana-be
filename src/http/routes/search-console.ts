@@ -1,12 +1,13 @@
 import { Router, Response } from "express";
-import { SearchConsoleConnection } from "../../modules/seo/models/SearchConsoleConnection.js";
 import { SearchConsoleProperty } from "../../modules/seo/models/SearchConsoleProperty.js";
 import { SearchConsoleCache } from "../../modules/seo/models/SearchConsoleCache.js";
 import {
-  listSearchConsoleSites,
-  missingSearchConsoleConfig,
-} from "../../infra/http-client/search-console.js";
-import { disconnectSearchConsole } from "../../modules/seo/search-console-connection.service.js";
+  activeSearchConnectionId,
+  disconnectSearchConsole,
+  linkSearchProperty,
+  propertiesForDomain,
+  searchConsoleStatus,
+} from "../../modules/seo/search-console-connection.service.js";
 import { GoogleApiError } from "../../infra/http-client/google-oauth.js";
 import {
   BREAKDOWN_DIMENSIONS,
@@ -21,9 +22,6 @@ import {
   getSearchInsights,
   getSearchPerformance,
   getSearchSitemaps,
-  isUsablePermission,
-  propertyMatchesDomain,
-  usableSearchConsoleToken,
   withGoogleSession,
   type BreakdownDimension,
   type BreakdownSort,
@@ -74,30 +72,7 @@ router.get(
   asyncHandler(async (req: AuthedRequest, res: Response) => {
     const access = await resolveAccess(req, "viewer");
     if (isDenied(access)) return res.status(access.status).json({ error: access.error });
-    const workspaceId = access.workspace.id;
-
-    const configured = missingSearchConsoleConfig().length === 0;
-    const [connection, links] = await Promise.all([
-      SearchConsoleConnection.findOne({ workspaceId }),
-      SearchConsoleProperty.find({ workspaceId }).select("siteId propertyUrl"),
-    ]);
-
-    res.json({
-      configured,
-      connected: Boolean(connection),
-      connection: connection
-        ? {
-            googleEmail: connection.get("googleEmail") ?? "",
-            status: connection.get("status"),
-            statusMessage: connection.get("statusMessage") ?? "",
-            connectedAt: connection.get("createdAt"),
-          }
-        : null,
-      links: links.map((link) => ({
-        siteId: link.get("siteId"),
-        propertyUrl: link.get("propertyUrl"),
-      })),
-    });
+    res.json(await searchConsoleStatus(access.workspace.id));
   }),
 );
 
@@ -118,26 +93,9 @@ router.get(
     const found = await resolveSite(req, "admin");
     if (siteRefused(found)) return res.status(found.status).json({ error: found.error });
 
-    const connection = await SearchConsoleConnection.findOne({ workspaceId: found.ws.id });
-    if (!connection) return res.status(404).json({ error: "Search Console is not connected" });
-
+    const domain = String(found.site.get("domain") ?? "");
     try {
-      const connectionId = String(connection._id);
-      const sites = await withGoogleSession(connectionId, async () =>
-        listSearchConsoleSites(await usableSearchConsoleToken(connectionId)),
-      );
-      const domain = String(found.site.get("domain") ?? "");
-
-      const properties = sites
-        .filter((site) => isUsablePermission(site.permissionLevel))
-        .map((site) => ({
-          propertyUrl: site.siteUrl,
-          permissionLevel: site.permissionLevel,
-          matches: propertyMatchesDomain(site.siteUrl, domain),
-        }))
-        .sort((a, b) => Number(b.matches) - Number(a.matches) || a.propertyUrl.localeCompare(b.propertyUrl));
-
-      res.json({ domain, properties });
+      res.json({ domain, properties: await propertiesForDomain(domain) });
     } catch (err) {
       googleFailure(res, err);
     }
@@ -153,40 +111,20 @@ router.put(
     const propertyUrl = String(req.body?.propertyUrl ?? "").trim();
     if (!propertyUrl) return res.status(400).json({ error: "propertyUrl is required" });
 
-    const domain = String(found.site.get("domain") ?? "");
-    if (!propertyMatchesDomain(propertyUrl, domain) && req.body?.allowMismatch !== true)
-      return res.status(400).json({ error: `That property does not cover ${domain}` });
-
-    const connection = await SearchConsoleConnection.findOne({ workspaceId: found.ws.id });
-    if (!connection) return res.status(404).json({ error: "Search Console is not connected" });
+    if (!(await searchEntitlement(String(found.ws.id)))) {
+      return planLimit(res, "This workspace has no active plan", { kind: "searchConsole", label: "Search visibility" }, "plan_required");
+    }
 
     try {
-      const connectionId = String(connection._id);
-      const sites = await withGoogleSession(connectionId, async () =>
-        listSearchConsoleSites(await usableSearchConsoleToken(connectionId)),
+      res.json(
+        await linkSearchProperty({
+          workspaceId: String(found.ws.id),
+          userId: String(req.userId),
+          siteId: String(found.site.get("siteId")),
+          domain: String(found.site.get("domain") ?? ""),
+          propertyUrl,
+        }),
       );
-      const match = sites.find(
-        (site) => site.siteUrl === propertyUrl && isUsablePermission(site.permissionLevel),
-      );
-      if (!match)
-        return res.status(403).json({
-          error: "The connected Google account does not have access to that property",
-        });
-
-      await SearchConsoleProperty.findOneAndUpdate(
-        { siteId: found.site.get("siteId") },
-        {
-          workspaceId: found.ws.id,
-          siteId: found.site.get("siteId"),
-          propertyUrl: match.siteUrl,
-          permissionLevel: match.permissionLevel,
-          linkedBy: req.userId,
-        },
-        { upsert: true, new: true },
-      );
-      await SearchConsoleCache.deleteMany({ siteId: found.site.get("siteId") });
-
-      res.json({ siteId: found.site.get("siteId"), propertyUrl: match.siteUrl });
     } catch (err) {
       googleFailure(res, err);
     }
@@ -218,19 +156,19 @@ async function linkedSite(
   }
 
   const siteId = String(found.site.get("siteId"));
-  const link = await SearchConsoleProperty.findOne({ siteId });
+  const [link, connectionId, ent] = await Promise.all([
+    SearchConsoleProperty.findOne({ siteId }).select("propertyUrl"),
+    activeSearchConnectionId(String(found.ws.id)),
+    searchEntitlement(String(found.ws.id)),
+  ]);
+  if (!connectionId) {
+    res.status(404).json({ error: "Search Console is not connected" });
+    return null;
+  }
   if (!link) {
     res.status(404).json({ error: "No Search Console property is linked to this site" });
     return null;
   }
-
-  const connection = await SearchConsoleConnection.findOne({ workspaceId: found.ws.id });
-  if (!connection) {
-    res.status(404).json({ error: "Search Console is not connected" });
-    return null;
-  }
-
-  const ent = await searchEntitlement(String(found.ws.id));
   if (!ent) {
     planLimit(res, "This workspace has no active plan", { kind: "searchConsole", label: "Search visibility" }, "plan_required");
     return null;
@@ -241,7 +179,7 @@ async function linkedSite(
     site: {
       workspaceId: String(found.ws.id),
       siteId,
-      connectionId: String(connection._id),
+      connectionId,
       propertyUrl: String(link.get("propertyUrl")),
       domain: String(found.site.get("domain") ?? ""),
     },
@@ -268,7 +206,7 @@ function withLinkedSite(
     const linked = await linkedSite(req, res, minimum);
     if (!linked) return;
     try {
-      res.json(await withGoogleSession(linked.site.connectionId, () => load(linked.site, req, linked.ent)));
+      res.json(await withGoogleSession(() => load(linked.site, req, linked.ent)));
     } catch (err) {
       if (err instanceof SearchPlanDenied) return planLimit(res, err.message, err.limit, err.code);
       if (refusedFilter(req, err)) return res.status(400).json({ error: FILTER_REFUSED, kind: "filter" });
@@ -388,7 +326,7 @@ function sitemapWrite(
     const linked = await linkedSite(req, res, "admin");
     if (!linked) return;
     try {
-      const result = await withGoogleSession(linked.site.connectionId, async () => {
+      const result = await withGoogleSession(async () => {
         const sitemaps = await write(linked.site, pick(req));
         return { ...sitemaps, access: await sitemapAccess(linked.site) };
       });

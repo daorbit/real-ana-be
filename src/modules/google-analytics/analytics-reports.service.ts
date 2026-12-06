@@ -127,7 +127,6 @@ async function loadOverview(property: AnalyticsPropertyRef, range: AnalyticsWind
   const current = { name: "current", ...window };
   const previous = { name: "previous", ...previousWindow };
   const [[totals, daily, pages, channels, countries], [devices, keyEvents, previousDaily]] = await withAnalyticsSession(
-    property.connectionId,
     (accessToken) =>
       Promise.all([
         batchRunAnalyticsReports(accessToken, property.propertyId, [
@@ -194,7 +193,7 @@ export function getAnalyticsRealtime(property: AnalyticsPropertyRef): Promise<An
         metrics: ["activeUsers"],
         limit: REALTIME_ROWS,
       });
-    const [total, pages, countries, devices] = await withAnalyticsSession(property.connectionId, (accessToken) =>
+    const [total, pages, countries, devices] = await withAnalyticsSession((accessToken) =>
       Promise.all([
         runAnalyticsRealtimeReport(accessToken, property.propertyId, { metrics: ["activeUsers"] }),
         byDimension(accessToken, "unifiedScreenName"),

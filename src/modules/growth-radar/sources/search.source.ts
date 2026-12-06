@@ -31,7 +31,7 @@ function dayOf(value: string): Date | null {
 
 export async function loadSearch(workspaceId: string): Promise<SourceResult<SearchData>> {
   const [connection, links] = await Promise.all([
-    SearchConsoleConnection.findOne({ workspaceId }).select("_id status").lean<{ _id: unknown; status?: string }>(),
+    SearchConsoleConnection.findOne({ workspaceId, via: "service_account" }).select("_id status").lean<{ _id: unknown; status?: string }>(),
     SearchConsoleProperty.find({ workspaceId }).select("siteId propertyUrl").limit(MAX_PROPERTIES).lean(),
   ]);
 
@@ -51,7 +51,7 @@ export async function loadSearch(workspaceId: string): Promise<SourceResult<Sear
 
   try {
     const results = await Promise.all(
-      refs.map((ref) => withGoogleSession(ref.connectionId, () => getSearchPerformance(ref, SEARCH_DAYS, "web", false))),
+      refs.map((ref) => withGoogleSession(() => getSearchPerformance(ref, SEARCH_DAYS, "web", false))),
     );
     const properties = results.map((p, i) => ({
       siteId: refs[i].siteId,

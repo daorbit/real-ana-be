@@ -45,8 +45,8 @@ async function ownedWorkspaceIds(userId: string): Promise<string[]> {
 async function revokePersonalGrants(userId: string): Promise<void> {
   const [googleConnections, searchConnections, analyticsConnections, social] = await Promise.all([
     GoogleConnection.find({ userId }).select("workspaceId").lean(),
-    SearchConsoleConnection.find({ userId }).select("workspaceId").lean(),
-    AnalyticsConnection.find({ userId }).select("workspaceId").lean(),
+    SearchConsoleConnection.find({ userId, via: { $ne: "service_account" } }).select("workspaceId").lean(),
+    AnalyticsConnection.find({ userId, via: { $ne: "service_account" } }).select("workspaceId").lean(),
     SocialConnection.find({ userId, provider: "linkedin" }).select("+accessToken").lean(),
   ]);
 

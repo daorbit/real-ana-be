@@ -11,6 +11,8 @@ const searchConsolePropertySchema = new Schema(
   { timestamps: true },
 );
 
+searchConsolePropertySchema.index({ propertyUrl: 1 });
+
 export type SearchConsolePropertyDoc = InferSchemaType<typeof searchConsolePropertySchema>;
 export const SearchConsoleProperty = mongoose.model(
   "SearchConsoleProperty",

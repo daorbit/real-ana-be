@@ -43,7 +43,7 @@ function chunks<T>(items: T[], size: number): T[][] {
 
 async function loadReports(property: AnalyticsPropertyRef, range: AnalyticsWindow, dimensions: string[]): Promise<AnalyticsReports> {
   const groups = chunks(dimensions, BATCH_SIZE);
-  const results = await withAnalyticsSession(property.connectionId, (accessToken) =>
+  const results = await withAnalyticsSession((accessToken) =>
     Promise.all(
       groups.map((group) =>
         batchRunAnalyticsReports(

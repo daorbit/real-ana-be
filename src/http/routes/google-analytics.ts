@@ -3,10 +3,8 @@ import { GoogleApiError } from "../../infra/http-client/google-oauth.js";
 import {
   analyticsPropertyRef,
   analyticsStatus,
-  chooseAnalyticsProperty,
-  connectionIdFor,
+  connectAnalyticsProperty,
   disconnectGoogleAnalytics,
-  listConnectionProperties,
 } from "../../modules/google-analytics/analytics-connection.service.js";
 import {
   getAnalyticsOverview,
@@ -22,6 +20,7 @@ import { isDenied, resolveAccess } from "../../modules/workspace/access.service.
 import { requireAuth, blockDemoWrites, AuthedRequest } from "../middleware/auth.js";
 import { asyncHandler } from "../middleware/async-handler.js";
 import { planLimit } from "../plan-limit.js";
+import { AppError } from "../../shared/errors/index.js";
 
 const router = Router();
 router.use(requireAuth);
@@ -30,6 +29,7 @@ router.use(blockDemoWrites);
 const PLAN_LIMIT = { kind: "googleAnalytics", label: "Google Analytics" };
 
 function googleFailure(res: Response, err: unknown) {
+  if (err instanceof AppError) return res.status(err.status).json({ error: err.message });
   const status = err instanceof GoogleApiError ? err.status : 502;
   return res.status(status).json({
     error: explainAnalyticsError(err),
@@ -56,23 +56,6 @@ router.delete(
   }),
 );
 
-router.get(
-  "/:wid/google-analytics/properties",
-  asyncHandler(async (req: AuthedRequest, res: Response) => {
-    const access = await resolveAccess(req, "admin");
-    if (isDenied(access)) return res.status(access.status).json({ error: access.error });
-
-    const connectionId = await connectionIdFor(access.workspace.id);
-    if (!connectionId) return res.status(404).json({ error: "Google Analytics is not connected" });
-
-    try {
-      res.json({ properties: await listConnectionProperties(connectionId) });
-    } catch (err) {
-      googleFailure(res, err);
-    }
-  }),
-);
-
 router.put(
   "/:wid/google-analytics/property",
   asyncHandler(async (req: AuthedRequest, res: Response) => {
@@ -82,15 +65,12 @@ router.put(
     const propertyId = String(req.body?.propertyId ?? "").trim().replace(/^properties\//, "");
     if (!/^\d{4,20}$/.test(propertyId)) return res.status(400).json({ error: "Enter a valid GA4 property ID" });
 
-    const connectionId = await connectionIdFor(access.workspace.id);
-    if (!connectionId) return res.status(404).json({ error: "Google Analytics is not connected" });
+    if (!(await currentPlan(access.workspace.id))) {
+      return planLimit(res, "This workspace has no active plan", PLAN_LIMIT, "plan_required");
+    }
 
     try {
-      const chosen = await chooseAnalyticsProperty(access.workspace.id, connectionId, propertyId);
-      if (!chosen) {
-        return res.status(403).json({ error: "The connected Google account can't read that GA4 property" });
-      }
-      res.json({ propertyId: chosen.propertyId, propertyName: chosen.displayName });
+      res.json(await connectAnalyticsProperty(access.workspace.id, String(req.userId), propertyId));
     } catch (err) {
       googleFailure(res, err);
     }

@@ -68,7 +68,7 @@ async function readSearchPosition(workspaceId: string, siteId: string): Promise<
   if (!ref) return { status: "unavailable", reason: "Reconnect Search Console to track position." };
 
   try {
-    const performance = await withGoogleSession(ref.connectionId, () =>
+    const performance = await withGoogleSession(() =>
       getSearchPerformance(ref, SEARCH_DAYS, "web", false),
     );
     if (!performance.totals.impressions) {

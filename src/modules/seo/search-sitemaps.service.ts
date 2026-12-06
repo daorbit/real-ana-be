@@ -1,9 +1,8 @@
-import { SearchConsoleConnection } from "./models/SearchConsoleConnection.js";
 import { SearchConsoleProperty } from "./models/SearchConsoleProperty.js";
 import { GoogleApiError } from "../../infra/http-client/google-oauth.js";
 import {
-  canWriteSearchConsole,
   deleteSearchConsoleSitemap,
+  searchConsoleToken,
   submitSearchConsoleSitemap,
 } from "../../infra/http-client/search-console.js";
 import { badRequest } from "../../shared/errors/index.js";
@@ -12,14 +11,13 @@ import {
   forgetSearchSitemaps,
   getSearchSitemaps,
   propertyMatchesDomain,
-  usableSearchConsoleToken,
   type SearchSitemaps,
   type SiteRef,
 } from "./search-console.service.js";
 
 const WRITE_PERMISSIONS = ["siteOwner", "siteFullUser"];
 
-export type SitemapWriteBlock = "scope" | "permission";
+export type SitemapWriteBlock = "permission";
 
 export type SitemapAccess = {
   canSubmit: boolean;
@@ -30,25 +28,14 @@ export class SitemapWriteDenied extends Error {
   readonly blockedBy: SitemapWriteBlock;
 
   constructor(blockedBy: SitemapWriteBlock) {
-    super(
-      blockedBy === "scope"
-        ? "Reconnect Google to allow Quantalog to submit sitemaps."
-        : "Your Google account needs Owner or Full access to this property to submit sitemaps.",
-    );
+    super("Give the Quantalog email Full permission in Search Console to submit sitemaps from here.");
     this.name = "SitemapWriteDenied";
     this.blockedBy = blockedBy;
   }
 }
 
 export async function sitemapAccess(site: SiteRef): Promise<SitemapAccess> {
-  const [connection, link] = await Promise.all([
-    SearchConsoleConnection.findById(site.connectionId).select("scope"),
-    SearchConsoleProperty.findOne({ siteId: site.siteId }).select("permissionLevel"),
-  ]);
-
-  if (!canWriteSearchConsole(String(connection?.get("scope") ?? ""))) {
-    return { canSubmit: false, blockedBy: "scope" };
-  }
+  const link = await SearchConsoleProperty.findOne({ siteId: site.siteId }).select("permissionLevel");
   if (!WRITE_PERMISSIONS.includes(String(link?.get("permissionLevel") ?? ""))) {
     return { canSubmit: false, blockedBy: "permission" };
   }
@@ -85,7 +72,7 @@ async function writeSitemap(
   const access = await sitemapAccess(site);
   if (access.blockedBy) throw new SitemapWriteDenied(access.blockedBy);
 
-  const accessToken = await usableSearchConsoleToken(site.connectionId);
+  const accessToken = await searchConsoleToken();
   await write(accessToken, site.propertyUrl, feedpath);
   await forgetSearchSitemaps(site);
   return getSearchSitemaps(site);
@@ -102,7 +89,6 @@ export function removeSitemap(site: SiteRef, value: unknown): Promise<SearchSite
 export function explainSitemapWriteError(err: unknown): string {
   if (err instanceof GoogleApiError) {
     if (err.kind === "forbidden") return new SitemapWriteDenied("permission").message;
-    if (err.kind === "not_enabled" && /scope/i.test(err.message)) return new SitemapWriteDenied("scope").message;
     if (err.kind === "not_found") return "Google could not find that sitemap for this property.";
   }
   return explainSearchConsoleError(err);
