@@ -6,13 +6,12 @@ import {
 } from "../../infra/http-client/google-analytics.js";
 import { cachedAnalytics } from "./analytics-cache.js";
 import { withAnalyticsSession } from "./analytics-token.js";
-
-export const ANALYTICS_RANGES = [7, 30, 90] as const;
+import type { AnalyticsWindow } from "./analytics-window.js";
 
 const OVERVIEW_TTL_MS = 60 * 60 * 1000;
 const REALTIME_TTL_MS = 60 * 1000;
 const TOP_ROWS = 10;
-const DAY_MS = 24 * 60 * 60 * 1000;
+const REALTIME_ROWS = 25;
 
 const TOTAL_METRICS = [
   "activeUsers",
@@ -43,6 +42,8 @@ export type AnalyticsTotals = {
 
 export type AnalyticsBucket = { key: string; count: number };
 
+export type AnalyticsDay = AnalyticsTotals & { date: string };
+
 export type AnalyticsOverview = {
   propertyId: string;
   propertyName: string;
@@ -51,7 +52,8 @@ export type AnalyticsOverview = {
   endDate: string;
   totals: AnalyticsTotals;
   previous: AnalyticsTotals | null;
-  daily: Array<{ date: string; users: number; sessions: number; views: number }>;
+  daily: AnalyticsDay[];
+  previousDaily: AnalyticsDay[];
   pages: Array<{ key: string; views: number; users: number }>;
   channels: AnalyticsBucket[];
   countries: AnalyticsBucket[];
@@ -64,24 +66,10 @@ export type AnalyticsRealtime = {
   propertyId: string;
   activeUsers: number;
   pages: AnalyticsBucket[];
+  countries: AnalyticsBucket[];
+  devices: AnalyticsBucket[];
   fetchedAt: string;
 };
-
-export function clampAnalyticsDays(value: unknown): number {
-  const days = Number(value);
-  return (ANALYTICS_RANGES as readonly number[]).includes(days) ? days : 30;
-}
-
-function ranges(days: number) {
-  return {
-    current: { name: "current", startDate: `${days}daysAgo`, endDate: "yesterday" },
-    previous: { name: "previous", startDate: `${days * 2}daysAgo`, endDate: `${days + 1}daysAgo` },
-  };
-}
-
-function isoDay(msAgo: number): string {
-  return new Date(Date.now() - msAgo).toISOString().slice(0, 10);
-}
 
 function totalsOf(row: AnalyticsRow | undefined): AnalyticsTotals {
   const m = row?.metrics ?? [];
@@ -106,6 +94,22 @@ function buckets(rows: AnalyticsRow[]): AnalyticsBucket[] {
     .filter((bucket) => bucket.count > 0);
 }
 
+function dailyRequest(range: { startDate: string; endDate: string }, days: number): AnalyticsReportRequest {
+  return {
+    dateRanges: [range],
+    dimensions: ["date"],
+    metrics: [...TOTAL_METRICS],
+    orderBys: [{ dimension: { dimensionName: "date" } }],
+    limit: days + 1,
+  };
+}
+
+function seriesOf(rows: AnalyticsRow[]): AnalyticsDay[] {
+  return rows
+    .map((row) => ({ date: gaDate(row.dimensions[0] ?? ""), ...totalsOf({ dimensions: [], metrics: row.metrics }) }))
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
 function topBy(dimension: string, metric: string, range: { startDate: string; endDate: string }, extra: string[] = []): AnalyticsReportRequest {
   return {
     dateRanges: [range],
@@ -116,23 +120,19 @@ function topBy(dimension: string, metric: string, range: { startDate: string; en
   };
 }
 
-async function loadOverview(property: AnalyticsPropertyRef, days: number): Promise<AnalyticsOverview> {
-  const { current, previous } = ranges(days);
-  const window = { startDate: current.startDate, endDate: current.endDate };
-
-  const [[totals, daily, pages, channels, countries], [devices, keyEvents]] = await withAnalyticsSession(
+async function loadOverview(property: AnalyticsPropertyRef, range: AnalyticsWindow): Promise<AnalyticsOverview> {
+  const { days } = range;
+  const window = range.current;
+  const previousWindow = range.previous;
+  const current = { name: "current", ...window };
+  const previous = { name: "previous", ...previousWindow };
+  const [[totals, daily, pages, channels, countries], [devices, keyEvents, previousDaily]] = await withAnalyticsSession(
     property.connectionId,
     (accessToken) =>
       Promise.all([
         batchRunAnalyticsReports(accessToken, property.propertyId, [
           { dateRanges: [current, previous], metrics: [...TOTAL_METRICS] },
-          {
-            dateRanges: [window],
-            dimensions: ["date"],
-            metrics: ["activeUsers", "sessions", "screenPageViews"],
-            orderBys: [{ dimension: { dimensionName: "date" } }],
-            limit: days + 1,
-          },
+          dailyRequest(window, days),
           topBy("pagePath", "screenPageViews", window, ["activeUsers"]),
           topBy("sessionDefaultChannelGroup", "sessions", window),
           topBy("country", "activeUsers", window),
@@ -140,30 +140,25 @@ async function loadOverview(property: AnalyticsPropertyRef, days: number): Promi
         batchRunAnalyticsReports(accessToken, property.propertyId, [
           topBy("deviceCategory", "activeUsers", window),
           topBy("eventName", "keyEvents", window),
+          dailyRequest(previousWindow, days),
         ]),
       ]),
   );
 
   const byRange = new Map(totals.map((row) => [row.dimensions[0], row]));
   const previousRow = byRange.get("previous");
-  const series = daily
-    .map((row) => ({
-      date: gaDate(row.dimensions[0] ?? ""),
-      users: row.metrics[0] ?? 0,
-      sessions: row.metrics[1] ?? 0,
-      views: row.metrics[2] ?? 0,
-    }))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const series = seriesOf(daily);
 
   return {
     propertyId: property.propertyId,
     propertyName: property.propertyName,
     days,
-    startDate: series[0]?.date ?? isoDay(days * DAY_MS),
-    endDate: series[series.length - 1]?.date ?? isoDay(DAY_MS),
+    startDate: series[0]?.date ?? window.startDate,
+    endDate: series[series.length - 1]?.date ?? window.endDate,
     totals: totalsOf(byRange.get("current") ?? totals[0]),
     previous: previousRow ? totalsOf(previousRow) : null,
     daily: series,
+    previousDaily: seriesOf(previousDaily),
     pages: pages.map((row) => ({
       key: row.dimensions[0] || "/",
       views: row.metrics[0] ?? 0,
@@ -177,28 +172,42 @@ async function loadOverview(property: AnalyticsPropertyRef, days: number): Promi
   };
 }
 
-export function getAnalyticsOverview(property: AnalyticsPropertyRef, days: number): Promise<AnalyticsOverview> {
-  return cachedAnalytics(property.workspaceId, `overview:${property.propertyId}:${days}`, OVERVIEW_TTL_MS, () =>
-    loadOverview(property, days),
+export function getAnalyticsOverview(
+  property: AnalyticsPropertyRef,
+  range: AnalyticsWindow,
+  fresh = false,
+): Promise<AnalyticsOverview> {
+  return cachedAnalytics(
+    property.workspaceId,
+    `overview:v3:${property.propertyId}:${range.key}`,
+    OVERVIEW_TTL_MS,
+    () => loadOverview(property, range),
+    fresh,
   );
 }
 
 export function getAnalyticsRealtime(property: AnalyticsPropertyRef): Promise<AnalyticsRealtime> {
-  return cachedAnalytics(property.workspaceId, `realtime:${property.propertyId}`, REALTIME_TTL_MS, async () => {
-    const [total, pages] = await withAnalyticsSession(property.connectionId, (accessToken) =>
+  return cachedAnalytics(property.workspaceId, `realtime:v2:${property.propertyId}`, REALTIME_TTL_MS, async () => {
+    const byDimension = (accessToken: string, dimension: string) =>
+      runAnalyticsRealtimeReport(accessToken, property.propertyId, {
+        dimensions: [dimension],
+        metrics: ["activeUsers"],
+        limit: REALTIME_ROWS,
+      });
+    const [total, pages, countries, devices] = await withAnalyticsSession(property.connectionId, (accessToken) =>
       Promise.all([
         runAnalyticsRealtimeReport(accessToken, property.propertyId, { metrics: ["activeUsers"] }),
-        runAnalyticsRealtimeReport(accessToken, property.propertyId, {
-          dimensions: ["unifiedScreenName"],
-          metrics: ["activeUsers"],
-          limit: 5,
-        }),
+        byDimension(accessToken, "unifiedScreenName"),
+        byDimension(accessToken, "country"),
+        byDimension(accessToken, "deviceCategory"),
       ]),
     );
     return {
       propertyId: property.propertyId,
       activeUsers: total[0]?.metrics[0] ?? 0,
       pages: buckets(pages),
+      countries: buckets(countries),
+      devices: buckets(devices),
       fetchedAt: new Date().toISOString(),
     };
   });

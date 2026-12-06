@@ -9,11 +9,13 @@ import {
   listConnectionProperties,
 } from "../../modules/google-analytics/analytics-connection.service.js";
 import {
-  clampAnalyticsDays,
   getAnalyticsOverview,
   getAnalyticsRealtime,
   type AnalyticsPropertyRef,
 } from "../../modules/google-analytics/analytics-reports.service.js";
+import { getAnalyticsReports } from "../../modules/google-analytics/analytics-explorer.service.js";
+import { parseAnalyticsDimensions } from "../../modules/google-analytics/analytics-dimensions.js";
+import { parseAnalyticsWindow } from "../../modules/google-analytics/analytics-window.js";
 import { explainAnalyticsError } from "../../modules/google-analytics/analytics-token.js";
 import { currentPlan } from "../../modules/billing/quota.service.js";
 import { isDenied, resolveAccess } from "../../modules/workspace/access.service.js";
@@ -95,6 +97,10 @@ router.put(
   }),
 );
 
+function wantsFresh(req: AuthedRequest): boolean {
+  return req.query.refresh === "1";
+}
+
 function withProperty(load: (property: AnalyticsPropertyRef, req: AuthedRequest) => Promise<unknown>) {
   return asyncHandler(async (req: AuthedRequest, res: Response) => {
     const access = await resolveAccess(req, "viewer");
@@ -115,7 +121,19 @@ function withProperty(load: (property: AnalyticsPropertyRef, req: AuthedRequest)
 
 router.get(
   "/:wid/google-analytics/overview",
-  withProperty((property, req) => getAnalyticsOverview(property, clampAnalyticsDays(req.query.days))),
+  withProperty((property, req) => getAnalyticsOverview(property, parseAnalyticsWindow(req.query), wantsFresh(req))),
+);
+
+router.get(
+  "/:wid/google-analytics/reports",
+  withProperty((property, req) =>
+    getAnalyticsReports(
+      property,
+      parseAnalyticsWindow(req.query),
+      parseAnalyticsDimensions(req.query.dims),
+      wantsFresh(req),
+    ),
+  ),
 );
 
 router.get(
