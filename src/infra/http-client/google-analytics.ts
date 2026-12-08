@@ -50,10 +50,24 @@ export type AnalyticsOrderBy =
   | { metric: { metricName: string }; desc?: boolean }
   | { dimension: { dimensionName: string }; desc?: boolean };
 
+export type AnalyticsStringFilter = {
+  matchType: "EXACT" | "BEGINS_WITH" | "ENDS_WITH" | "CONTAINS";
+  value: string;
+  caseSensitive?: boolean;
+};
+
+export type AnalyticsFilterExpression =
+  | { filter: { fieldName: string; stringFilter: AnalyticsStringFilter } }
+  | { filter: { fieldName: string; inListFilter: { values: string[] } } }
+  | { andGroup: { expressions: AnalyticsFilterExpression[] } }
+  | { orGroup: { expressions: AnalyticsFilterExpression[] } }
+  | { notExpression: AnalyticsFilterExpression };
+
 export type AnalyticsReportRequest = {
   dateRanges: AnalyticsDateRange[];
   dimensions?: string[];
   metrics: string[];
+  dimensionFilter?: AnalyticsFilterExpression;
   orderBys?: AnalyticsOrderBy[];
   limit?: number;
 };
@@ -79,6 +93,7 @@ function toApiRequest(request: AnalyticsReportRequest) {
     dateRanges: request.dateRanges,
     dimensions: (request.dimensions ?? []).map((name) => ({ name })),
     metrics: request.metrics.map((name) => ({ name })),
+    ...(request.dimensionFilter ? { dimensionFilter: request.dimensionFilter } : {}),
     ...(request.orderBys ? { orderBys: request.orderBys } : {}),
     ...(request.limit ? { limit: request.limit } : {}),
     keepEmptyRows: false,

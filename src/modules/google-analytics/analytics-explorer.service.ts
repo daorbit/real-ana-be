@@ -1,17 +1,22 @@
-import { batchRunAnalyticsReports, type AnalyticsReportRequest } from "../../infra/http-client/google-analytics.js";
+import {
+  batchRunAnalyticsReports,
+  type AnalyticsReportRequest,
+  type AnalyticsRow,
+} from "../../infra/http-client/google-analytics.js";
 import { cachedAnalytics } from "./analytics-cache.js";
 import { withAnalyticsSession } from "./analytics-token.js";
-import { metricsFor, ordersByDimension, type AnalyticsReportMetric } from "./analytics-dimensions.js";
+import { reportSpecFor } from "./analytics-dimensions.js";
 import type { AnalyticsPropertyRef } from "./analytics-reports.service.js";
-import type { AnalyticsDateRange, AnalyticsWindow } from "./analytics-window.js";
+import type { AnalyticsWindow } from "./analytics-window.js";
 
 const REPORTS_TTL_MS = 60 * 60 * 1000;
 const ROW_LIMIT = 25;
+const PREVIOUS = "previous";
 const BATCH_SIZE = 5;
 
 export type AnalyticsReport = {
   dimension: string;
-  metrics: readonly AnalyticsReportMetric[];
+  metrics: readonly string[];
   rows: Array<{ key: string; values: number[] }>;
 };
 
@@ -22,16 +27,53 @@ export type AnalyticsReports = {
   fetchedAt: string;
 };
 
-function requestFor(dimension: string, range: AnalyticsDateRange): AnalyticsReportRequest {
-  const metrics = metricsFor(dimension);
+function requestFor(key: string, range: AnalyticsWindow): AnalyticsReportRequest {
+  const spec = reportSpecFor(key);
+  const { dimension, metrics } = spec;
   return {
-    dateRanges: [range],
+    dateRanges: spec.compare
+      ? [
+          { name: "current", ...range.current },
+          { name: PREVIOUS, ...range.previous },
+        ]
+      : [range.current],
     dimensions: [dimension],
     metrics: [...metrics],
-    orderBys: ordersByDimension(dimension)
+    ...(spec.filter ? { dimensionFilter: spec.filter } : {}),
+    orderBys: spec.orderByDimension
       ? [{ dimension: { dimensionName: dimension } }]
       : [{ metric: { metricName: metrics[0] }, desc: true }],
-    limit: ROW_LIMIT,
+    limit: spec.compare ? ROW_LIMIT * 2 : ROW_LIMIT,
+  };
+}
+
+function compareRows(rows: AnalyticsRow[], width: number): AnalyticsReport["rows"] {
+  const merged = new Map<string, number[]>();
+  for (const row of rows) {
+    const key = row.dimensions[0] || "(not set)";
+    const values = merged.get(key) ?? new Array<number>(width * 2).fill(0);
+    const offset = row.dimensions[1] === PREVIOUS ? width : 0;
+    row.metrics.forEach((value, i) => {
+      if (i < width) values[offset + i] = value;
+    });
+    merged.set(key, values);
+  }
+  return [...merged].map(([key, values]) => ({ key, values })).slice(0, ROW_LIMIT);
+}
+
+function reportOf(key: string, rows: AnalyticsRow[]): AnalyticsReport {
+  const spec = reportSpecFor(key);
+  if (spec.compare) {
+    return {
+      dimension: spec.dimension,
+      metrics: [...spec.metrics, ...spec.metrics.map((m) => `${PREVIOUS}:${m}`)],
+      rows: compareRows(rows, spec.metrics.length),
+    };
+  }
+  return {
+    dimension: spec.dimension,
+    metrics: spec.metrics,
+    rows: rows.map((row) => ({ key: row.dimensions[0] || "(not set)", values: row.metrics })),
   };
 }
 
@@ -49,7 +91,7 @@ async function loadReports(property: AnalyticsPropertyRef, range: AnalyticsWindo
         batchRunAnalyticsReports(
           accessToken,
           property.propertyId,
-          group.map((dimension) => requestFor(dimension, range.current)),
+          group.map((key) => requestFor(key, range)),
         ),
       ),
     ),
@@ -57,15 +99,8 @@ async function loadReports(property: AnalyticsPropertyRef, range: AnalyticsWindo
 
   const reports: Record<string, AnalyticsReport> = {};
   groups.forEach((group, g) =>
-    group.forEach((dimension, i) => {
-      reports[dimension] = {
-        dimension,
-        metrics: metricsFor(dimension),
-        rows: (results[g]?.[i] ?? []).map((row) => ({
-          key: row.dimensions[0] || "(not set)",
-          values: row.metrics,
-        })),
-      };
+    group.forEach((key, i) => {
+      reports[key] = reportOf(key, results[g]?.[i] ?? []);
     }),
   );
 

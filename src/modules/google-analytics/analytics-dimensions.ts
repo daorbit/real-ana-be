@@ -1,3 +1,6 @@
+import type { AnalyticsFilterExpression } from "../../infra/http-client/google-analytics.js";
+import { ANALYTICS_PRESETS } from "./analytics-presets.js";
+
 export const ANALYTICS_REPORT_METRICS = [
   "activeUsers",
   "newUsers",
@@ -9,11 +12,17 @@ export const ANALYTICS_REPORT_METRICS = [
   "keyEvents",
 ] as const;
 
-export type AnalyticsReportMetric = (typeof ANALYTICS_REPORT_METRICS)[number];
-
 type DimensionSpec = {
-  metrics?: readonly AnalyticsReportMetric[];
+  metrics?: readonly string[];
   orderByDimension?: boolean;
+};
+
+export type AnalyticsReportSpec = {
+  dimension: string;
+  metrics: readonly string[];
+  orderByDimension: boolean;
+  filter?: AnalyticsFilterExpression;
+  compare: boolean;
 };
 
 const EVENT_METRICS = ["eventCount", "activeUsers", "keyEvents"] as const;
@@ -47,16 +56,30 @@ export const ANALYTICS_DIMENSIONS: Record<string, DimensionSpec> = {
 
 export const MAX_REPORTS_PER_REQUEST = 20;
 
+const has = (map: object, key: string) => Object.prototype.hasOwnProperty.call(map, key);
+
 export function isAnalyticsDimension(value: string): boolean {
-  return Object.prototype.hasOwnProperty.call(ANALYTICS_DIMENSIONS, value);
+  return has(ANALYTICS_DIMENSIONS, value) || has(ANALYTICS_PRESETS, value);
 }
 
-export function ordersByDimension(dimension: string): boolean {
-  return Boolean(ANALYTICS_DIMENSIONS[dimension]?.orderByDimension);
-}
-
-export function metricsFor(dimension: string): readonly AnalyticsReportMetric[] {
-  return ANALYTICS_DIMENSIONS[dimension]?.metrics ?? ANALYTICS_REPORT_METRICS;
+export function reportSpecFor(key: string): AnalyticsReportSpec {
+  if (has(ANALYTICS_PRESETS, key)) {
+    const preset = ANALYTICS_PRESETS[key];
+    return {
+      dimension: preset.dimension,
+      metrics: preset.metrics,
+      orderByDimension: false,
+      filter: preset.filter,
+      compare: Boolean(preset.compare),
+    };
+  }
+  const spec = ANALYTICS_DIMENSIONS[key];
+  return {
+    dimension: key,
+    metrics: spec?.metrics ?? ANALYTICS_REPORT_METRICS,
+    orderByDimension: Boolean(spec?.orderByDimension),
+    compare: false,
+  };
 }
 
 export function parseAnalyticsDimensions(raw: unknown): string[] {
