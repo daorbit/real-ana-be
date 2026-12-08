@@ -12,6 +12,11 @@ import {
   type AnalyticsPropertyRef,
 } from "../../modules/google-analytics/analytics-reports.service.js";
 import { getAnalyticsReports } from "../../modules/google-analytics/analytics-explorer.service.js";
+import {
+  getAnalyticsBoard,
+  parseBoardLayout,
+  saveAnalyticsBoard,
+} from "../../modules/google-analytics/analytics-board.service.js";
 import { parseAnalyticsDimensions } from "../../modules/google-analytics/analytics-dimensions.js";
 import { parseAnalyticsWindow } from "../../modules/google-analytics/analytics-window.js";
 import { explainAnalyticsError } from "../../modules/google-analytics/analytics-token.js";
@@ -74,6 +79,25 @@ router.put(
     } catch (err) {
       googleFailure(res, err);
     }
+  }),
+);
+
+router.get(
+  "/:wid/google-analytics/board",
+  asyncHandler(async (req: AuthedRequest, res: Response) => {
+    const access = await resolveAccess(req, "viewer");
+    if (isDenied(access)) return res.status(access.status).json({ error: access.error });
+    res.json(await getAnalyticsBoard(access.workspace.id));
+  }),
+);
+
+router.put(
+  "/:wid/google-analytics/board",
+  asyncHandler(async (req: AuthedRequest, res: Response) => {
+    const access = await resolveAccess(req, "editor");
+    if (isDenied(access)) return res.status(access.status).json({ error: access.error });
+    const layout = parseBoardLayout(req.body?.layout ?? null);
+    res.json(await saveAnalyticsBoard(access.workspace.id, String(req.userId), layout));
   }),
 );
 

@@ -185,6 +185,7 @@ export const ROUTE_RULES: RouteRule[] = [
 
   { method: "DELETE", pattern: route("/google-analytics"), action: "google_analytics.disconnected", kind: "google_analytics" },
   { method: "PUT", pattern: route("/google-analytics/property"), action: "google_analytics.property_set", kind: "google_analytics" },
+  { method: "PUT", pattern: route("/google-analytics/board"), action: null },
 ];
 
 export const SKIPPED_PREFIXES = ["/orbit", "/audit"];

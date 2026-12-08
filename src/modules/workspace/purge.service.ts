@@ -51,6 +51,7 @@ import { deleteWorkspaceNavLogos } from "./nav-prefs.service.js";
 import { disconnectGoogleReviews } from "../reviews/connection.service.js";
 import { disconnectSearchConsole } from "../seo/search-console-connection.service.js";
 import { disconnectGoogleAnalytics } from "../google-analytics/analytics-connection.service.js";
+import { deleteAnalyticsBoard } from "../google-analytics/analytics-board.service.js";
 import { purgeFormsWorkspace } from "../../infra/http-client/forms-service.js";
 import { purgeInvoiceWorkspace } from "../../infra/http-client/invoice-service.js";
 
@@ -99,6 +100,7 @@ export async function purgeWorkspaces(workspaceIds: string[]): Promise<void> {
       disconnectGoogleReviews(id),
       disconnectSearchConsole(id),
       disconnectGoogleAnalytics(id),
+      deleteAnalyticsBoard(id),
       deleteWorkspaceDashboards(id),
     ]),
     Campaign.deleteMany(byWorkspace),
