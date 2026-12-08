@@ -3,6 +3,7 @@ import {
   type AnalyticsReportRequest,
   type AnalyticsRow,
 } from "../../infra/http-client/google-analytics.js";
+import { GoogleApiError } from "../../infra/http-client/google-oauth.js";
 import { cachedAnalytics } from "./analytics-cache.js";
 import { withAnalyticsSession } from "./analytics-token.js";
 import { reportSpecFor } from "./analytics-dimensions.js";
@@ -40,6 +41,7 @@ function requestFor(key: string, range: AnalyticsWindow): AnalyticsReportRequest
     dimensions: [dimension],
     metrics: [...metrics],
     ...(spec.filter ? { dimensionFilter: spec.filter } : {}),
+    ...(spec.metricFilter ? { metricFilter: spec.metricFilter } : {}),
     orderBys: spec.orderByDimension
       ? [{ dimension: { dimensionName: dimension } }]
       : [{ metric: { metricName: metrics[0] }, desc: true }],
@@ -77,6 +79,29 @@ function reportOf(key: string, rows: AnalyticsRow[]): AnalyticsReport {
   };
 }
 
+function isBadRequest(err: unknown): boolean {
+  return err instanceof GoogleApiError && err.status === 400;
+}
+
+async function runBatch(accessToken: string, propertyId: string, requests: AnalyticsReportRequest[]): Promise<AnalyticsRow[][]> {
+  try {
+    return await batchRunAnalyticsReports(accessToken, propertyId, requests);
+  } catch (err) {
+    if (!isBadRequest(err) || requests.length < 2) throw err;
+    return Promise.all(
+      requests.map((request) =>
+        batchRunAnalyticsReports(accessToken, propertyId, [request]).then(
+          (rows) => rows[0] ?? [],
+          (single: unknown) => {
+            if (isBadRequest(single)) return [];
+            throw single;
+          },
+        ),
+      ),
+    );
+  }
+}
+
 function chunks<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -88,7 +113,7 @@ async function loadReports(property: AnalyticsPropertyRef, range: AnalyticsWindo
   const results = await withAnalyticsSession((accessToken) =>
     Promise.all(
       groups.map((group) =>
-        batchRunAnalyticsReports(
+        runBatch(
           accessToken,
           property.propertyId,
           group.map((key) => requestFor(key, range)),

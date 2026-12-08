@@ -1,4 +1,4 @@
-import type { AnalyticsFilterExpression } from "../../infra/http-client/google-analytics.js";
+import type { AnalyticsFilterExpression, AnalyticsMetricFilter } from "../../infra/http-client/google-analytics.js";
 import { ANALYTICS_PRESETS } from "./analytics-presets.js";
 
 export const ANALYTICS_REPORT_METRICS = [
@@ -22,6 +22,7 @@ export type AnalyticsReportSpec = {
   metrics: readonly string[];
   orderByDimension: boolean;
   filter?: AnalyticsFilterExpression;
+  metricFilter?: AnalyticsMetricFilter;
   compare: boolean;
 };
 
@@ -70,6 +71,7 @@ export function reportSpecFor(key: string): AnalyticsReportSpec {
       metrics: preset.metrics,
       orderByDimension: false,
       filter: preset.filter,
+      metricFilter: preset.metricFilter,
       compare: Boolean(preset.compare),
     };
   }

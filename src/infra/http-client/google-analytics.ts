@@ -63,11 +63,22 @@ export type AnalyticsFilterExpression =
   | { orGroup: { expressions: AnalyticsFilterExpression[] } }
   | { notExpression: AnalyticsFilterExpression };
 
+export type AnalyticsMetricFilter = {
+  filter: {
+    fieldName: string;
+    numericFilter: {
+      operation: "EQUAL" | "LESS_THAN" | "LESS_THAN_OR_EQUAL" | "GREATER_THAN" | "GREATER_THAN_OR_EQUAL";
+      value: { doubleValue: number };
+    };
+  };
+};
+
 export type AnalyticsReportRequest = {
   dateRanges: AnalyticsDateRange[];
   dimensions?: string[];
   metrics: string[];
   dimensionFilter?: AnalyticsFilterExpression;
+  metricFilter?: AnalyticsMetricFilter;
   orderBys?: AnalyticsOrderBy[];
   limit?: number;
 };
@@ -94,6 +105,7 @@ function toApiRequest(request: AnalyticsReportRequest) {
     dimensions: (request.dimensions ?? []).map((name) => ({ name })),
     metrics: request.metrics.map((name) => ({ name })),
     ...(request.dimensionFilter ? { dimensionFilter: request.dimensionFilter } : {}),
+    ...(request.metricFilter ? { metricFilter: request.metricFilter } : {}),
     ...(request.orderBys ? { orderBys: request.orderBys } : {}),
     ...(request.limit ? { limit: request.limit } : {}),
     keepEmptyRows: false,
