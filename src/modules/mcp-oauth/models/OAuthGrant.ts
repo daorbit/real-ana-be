@@ -3,7 +3,7 @@ import mongoose, { Schema } from "mongoose";
 const oauthGrantSchema = new Schema(
   {
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    workspaceId: { type: Schema.Types.ObjectId, ref: "Workspace", required: true, index: true },
+    workspaceId: { type: Schema.Types.ObjectId, ref: "Workspace", default: null, index: true },
     clientId: { type: String, required: true },
     clientName: { type: String, required: true },
     scopes: { type: [String], required: true },

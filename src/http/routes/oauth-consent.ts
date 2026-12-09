@@ -29,11 +29,15 @@ router.get("/requests/:requestId", async (req: AuthedRequest, res: Response) => 
 router.post("/requests/:requestId/approve", async (req: AuthedRequest, res: Response) => {
   rejectBorrowedSessions(req);
   const result = await approveRequest(requestId(req), String(req.userId), req.body?.workspaceId);
-  await recordAudit(req, {
-    action: "ai_connector.authorized",
-    workspaceId: result.workspaceId,
-    target: { kind: "ai_connector", label: result.clientName },
-  });
+  await Promise.all(
+    result.auditWorkspaceIds.map((workspaceId) =>
+      recordAudit(req, {
+        action: "ai_connector.authorized",
+        workspaceId,
+        target: { kind: "ai_connector", label: result.clientName },
+      }),
+    ),
+  );
   res.set("Cache-Control", "no-store");
   res.json({ redirectUrl: result.redirectUrl });
 });
@@ -52,11 +56,15 @@ router.delete("/grants/:grantId", async (req: AuthedRequest, res: Response) => {
   if (req.isDemo) throw forbidden("demo mode is read-only");
   const revoked = await revokeUserGrant(String(req.userId), String(req.params.grantId));
   if (!revoked) throw notFound("connection not found");
-  await recordAudit(req, {
-    action: "ai_connector.revoked",
-    workspaceId: revoked.workspaceId,
-    target: { kind: "ai_connector", label: revoked.clientName },
-  });
+  await Promise.all(
+    revoked.auditWorkspaceIds.map((workspaceId) =>
+      recordAudit(req, {
+        action: "ai_connector.revoked",
+        workspaceId,
+        target: { kind: "ai_connector", label: revoked.clientName },
+      }),
+    ),
+  );
   res.status(204).end();
 });
 

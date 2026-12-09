@@ -7,6 +7,7 @@ import { Workspace } from "../workspace/models/Workspace.js";
 import { redirectHost } from "./redirect-uri.js";
 import { parseResource } from "./config.js";
 import { describeScopes, isScope } from "./scopes.js";
+import { accessibleWorkspaces } from "../workspace/access.service.js";
 
 export async function revokeGrant(grantId: Types.ObjectId | string, reason: string): Promise<void> {
   await Promise.all([
@@ -23,7 +24,7 @@ export async function listUserGrants(userId: string) {
     .select("workspaceId clientId clientName scopes resource activatedAt lastUsedAt")
     .lean();
 
-  const workspaceIds = [...new Set(grants.map((g) => String(g.workspaceId)))];
+  const workspaceIds = [...new Set(grants.filter((g) => g.workspaceId).map((g) => String(g.workspaceId)))];
   const clientIds = [...new Set(grants.map((g) => g.clientId))];
   const [workspaces, clients] = await Promise.all([
     workspaceIds.length ? Workspace.find({ _id: { $in: workspaceIds } }).select("name").lean() : [],
@@ -37,8 +38,8 @@ export async function listUserGrants(userId: string) {
     clientName: g.clientName,
     clientHost: hostByClient.get(g.clientId) ?? "",
     assistant: parseResource(g.resource ?? "")?.client ?? null,
-    workspaceId: String(g.workspaceId),
-    workspaceName: nameById.get(String(g.workspaceId)) ?? "",
+    workspaceId: g.workspaceId ? String(g.workspaceId) : null,
+    workspaceName: g.workspaceId ? (nameById.get(String(g.workspaceId)) ?? "") : "All workspaces",
     scopes: describeScopes(g.scopes.filter(isScope)),
     connectedAt: g.activatedAt,
     lastUsedAt: g.lastUsedAt,
@@ -51,8 +52,14 @@ export async function revokeUserGrant(userId: string, grantId: string) {
     .select("workspaceId clientName")
     .lean();
   if (!grant) return null;
-  await revokeGrant(grant._id, "revoked_by_user");
-  return { workspaceId: String(grant.workspaceId), clientName: grant.clientName };
+  const [, workspaces] = await Promise.all([
+    revokeGrant(grant._id, "revoked_by_user"),
+    grant.workspaceId ? Promise.resolve(null) : accessibleWorkspaces(userId),
+  ]);
+  const auditWorkspaceIds = grant.workspaceId
+    ? [String(grant.workspaceId)]
+    : (workspaces ?? []).map(({ workspace }) => String(workspace._id));
+  return { auditWorkspaceIds, clientName: grant.clientName };
 }
 
 const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;

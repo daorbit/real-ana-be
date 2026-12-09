@@ -22,7 +22,7 @@ const USED_REFRESH_RETENTION_MS = 24 * 60 * 60 * 1000;
 export type McpAuthContext = {
   grantId: string;
   userId: string;
-  workspaceId: string;
+  workspaceId: string | null;
   clientId: string;
   scopes: McpScope[];
 };
@@ -49,6 +49,7 @@ function checkResource(raw: unknown, grantResource: string) {
 }
 
 async function ensureStillMember(grant: GrantDoc) {
+  if (!grant.workspaceId) return;
   const access = await resolveAccessFor(String(grant.userId), String(grant.workspaceId), "viewer");
   if (isDenied(access)) {
     await revokeGrant(String(grant._id), "membership_removed");
@@ -154,7 +155,7 @@ export async function refreshAccessToken(body: Record<string, unknown>) {
   return issueTokens(grant, scopes);
 }
 
-function servesEndpoint(resource: string, tokenWorkspaceId: string, endpoint: McpEndpoint): boolean {
+function servesEndpoint(resource: string, tokenWorkspaceId: string | null, endpoint: McpEndpoint): boolean {
   if (resource === endpointResourceUrl(endpoint)) return true;
   return Boolean(endpoint.workspaceId) && resource === resourceUrl() && tokenWorkspaceId === endpoint.workspaceId;
 }
@@ -169,12 +170,13 @@ export async function verifyAccessToken(raw: string, endpoint: McpEndpoint = {})
     .select("grantId userId workspaceId clientId scopes resource")
     .lean();
 
-  if (!token || !servesEndpoint(token.resource, String(token.workspaceId), endpoint)) return null;
+  const tokenWorkspaceId = token?.workspaceId ? String(token.workspaceId) : null;
+  if (!token || !servesEndpoint(token.resource, tokenWorkspaceId, endpoint)) return null;
 
   return {
     grantId: String(token.grantId),
     userId: String(token.userId),
-    workspaceId: String(token.workspaceId),
+    workspaceId: tokenWorkspaceId,
     clientId: token.clientId,
     scopes: token.scopes.filter(isScope),
   };

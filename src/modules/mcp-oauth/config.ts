@@ -44,6 +44,7 @@ function isMcpClient(value: unknown): value is McpClient {
 export function endpointFromParams(params: { workspaceId?: unknown; client?: unknown }): McpEndpoint | null {
   const { workspaceId, client } = params;
   if (workspaceId === undefined) return client === undefined ? {} : null;
+  if (client === undefined && isMcpClient(workspaceId)) return { client: workspaceId.toLowerCase() as McpClient };
   if (!isWorkspaceId(workspaceId)) return null;
   if (client !== undefined && !isMcpClient(client)) return null;
   return {
@@ -53,8 +54,9 @@ export function endpointFromParams(params: { workspaceId?: unknown; client?: unk
 }
 
 export function endpointPath(endpoint: McpEndpoint = {}): string {
-  if (!endpoint.workspaceId) return "/mcp";
-  return `/mcp/${endpoint.workspaceId}${endpoint.client ? `/${endpoint.client}` : ""}`;
+  const client = endpoint.client ? `/${endpoint.client}` : "";
+  if (!endpoint.workspaceId) return `/mcp${client}`;
+  return `/mcp/${endpoint.workspaceId}${client}`;
 }
 
 export function endpointResourceUrl(endpoint: McpEndpoint = {}): string {

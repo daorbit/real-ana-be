@@ -6,7 +6,7 @@ const oauthTokenSchema = new Schema(
     kind: { type: String, enum: ["access", "refresh"], required: true },
     grantId: { type: Schema.Types.ObjectId, ref: "OAuthGrant", required: true, index: true },
     userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
-    workspaceId: { type: Schema.Types.ObjectId, ref: "Workspace", required: true },
+    workspaceId: { type: Schema.Types.ObjectId, ref: "Workspace", default: null },
     clientId: { type: String, required: true },
     scopes: { type: [String], required: true },
     resource: { type: String, required: true },

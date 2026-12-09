@@ -19,6 +19,7 @@ import { accessibleWorkspaces, isDenied, resolveAccessFor } from "../workspace/a
 import { notFound } from "../../shared/errors/index.js";
 
 const MAX_STATE_LENGTH = 500;
+export const ALL_WORKSPACES = "all";
 
 export class UnredirectableError extends Error {}
 
@@ -111,22 +112,34 @@ export async function describeRequest(raw: unknown, userId: string) {
     client: { name: client.clientName, redirectHost: redirectHost(request.redirectUri) },
     scopes: describeScopes(request.scopes.filter(isScope)),
     workspaces: allowed.map(({ workspace, role }) => ({ id: workspace.id as string, name: workspace.name as string, role })),
+    allowAll: !locked,
     expiresAt: request.expiresAt,
   };
 }
 
+async function grantTarget(userId: string, resource: string, workspaceId: unknown) {
+  const locked = resourceWorkspaceId(resource);
+  if (!locked && workspaceId === ALL_WORKSPACES) {
+    const workspaces = await accessibleWorkspaces(userId);
+    if (!workspaces.length) throw notFound("workspace not found");
+    return { workspaceId: null, auditWorkspaceIds: workspaces.map(({ workspace }) => String(workspace._id)) };
+  }
+  const access = await resolveAccessFor(userId, locked ?? (typeof workspaceId === "string" ? workspaceId : undefined), "viewer");
+  if (isDenied(access)) throw notFound("workspace not found");
+  const id = String(access.workspace._id);
+  return { workspaceId: id, auditWorkspaceIds: [id] };
+}
+
 export async function approveRequest(raw: string, userId: string, workspaceId: unknown) {
   const pending = await loadRequest(raw);
-  const chosen = resourceWorkspaceId(pending.resource) ?? (typeof workspaceId === "string" ? workspaceId : undefined);
-  const access = await resolveAccessFor(userId, chosen, "viewer");
-  if (isDenied(access)) throw notFound("workspace not found");
+  const target = await grantTarget(userId, pending.resource, workspaceId);
 
   const [request, client] = await Promise.all([consumeRequest(raw), findClient(pending.clientId)]);
   if (!client) throw notFound("authorization request not found");
 
   const grant = await OAuthGrant.create({
     userId,
-    workspaceId: access.workspace._id,
+    workspaceId: target.workspaceId,
     clientId: client.clientId,
     clientName: client.clientName,
     scopes: request.scopes,
@@ -150,7 +163,7 @@ export async function approveRequest(raw: string, userId: string, workspaceId: u
 
   return {
     redirectUrl: url.toString(),
-    workspaceId: String(access.workspace._id),
+    auditWorkspaceIds: target.auditWorkspaceIds,
     clientName: client.clientName,
   };
 }
