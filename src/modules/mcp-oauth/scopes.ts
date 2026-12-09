@@ -4,6 +4,8 @@ export const MCP_SCOPES = {
   "submissions:read": "Read form responses and lead pipeline summaries",
   "bookings:read": "See booking counts and upcoming booked slots",
   "analytics:read": "See website traffic summaries",
+  "google_analytics:read": "See Google Analytics (GA4) reports for the connected property",
+  "search_console:read": "See Google Search Console clicks, queries, pages and rankings",
   "tasks:read": "See tasks, buckets and who they are assigned to",
   "tasks:write": "Create and update tasks",
   "notes:read": "Read your personal notes",

@@ -9,11 +9,22 @@ import { getFormDetailsTool, listFormsTool } from "./tools/forms.tools.js";
 import { listSubmissionsTool } from "./tools/submissions.tool.js";
 import { getBookingSummaryTool, getLeadSummaryTool } from "./tools/summaries.tools.js";
 import { getAnalyticsSummaryTool } from "./tools/analytics.tool.js";
+import {
+  getGoogleAnalyticsBreakdownTool,
+  getGoogleAnalyticsOverviewTool,
+  getGoogleAnalyticsRealtimeTool,
+} from "./tools/google-analytics.tools.js";
+import {
+  getSearchConsoleBreakdownTool,
+  getSearchConsoleInsightsTool,
+  getSearchConsolePerformanceTool,
+} from "./tools/search-console.tools.js";
 import { createTaskTool, getTaskBoardTool, getTaskTool, listTasksTool, updateTaskTool } from "./tools/tasks.tools.js";
 import { createNoteTool, getNoteTool, listNotesTool, updateNoteTool } from "./tools/notes.tools.js";
 
 const INSTRUCTIONS =
   "Access to one Quantalog workspace. Read forms, form responses, lead pipeline, bookings and website analytics. " +
+  "Read Google Analytics (GA4) and Google Search Console data when the workspace has them connected; prefer those tools for questions about GA4, Google search clicks, queries, rankings or SEO. " +
   "Read, create and update tasks on the workspace's Tasks board, and the user's own personal notes. Nothing can be deleted. " +
   "Start with get_workspace. Use list_forms to find form ids before calling get_form_details or list_submissions. " +
   "Call get_task_board before creating or assigning tasks, to get column and member ids. " +
@@ -39,6 +50,12 @@ export function buildMcpServer(auth: McpAuthContext): McpServer {
   registerTool(server, auth, getLeadSummaryTool);
   registerTool(server, auth, getBookingSummaryTool);
   registerTool(server, auth, getAnalyticsSummaryTool);
+  registerTool(server, auth, getGoogleAnalyticsOverviewTool);
+  registerTool(server, auth, getGoogleAnalyticsBreakdownTool);
+  registerTool(server, auth, getGoogleAnalyticsRealtimeTool);
+  registerTool(server, auth, getSearchConsolePerformanceTool);
+  registerTool(server, auth, getSearchConsoleBreakdownTool);
+  registerTool(server, auth, getSearchConsoleInsightsTool);
   registerTool(server, auth, getTaskBoardTool);
   registerTool(server, auth, listTasksTool);
   registerTool(server, auth, getTaskTool);
