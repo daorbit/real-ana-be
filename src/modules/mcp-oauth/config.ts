@@ -5,7 +5,8 @@ export const REFRESH_TOKEN_TTL_SECONDS = 30 * 24 * 60 * 60;
 export const AUTH_CODE_TTL_SECONDS = 5 * 60;
 export const AUTH_REQUEST_TTL_SECONDS = 10 * 60;
 
-const DEFAULT_REDIRECT_HOSTS = ["claude.ai", "claude.com", "chatgpt.com", "chat.openai.com"];
+const DEFAULT_REDIRECT_HOSTS = ["claude.ai", "claude.com", "chatgpt.com", "chat.openai.com", "vscode.dev", "insiders.vscode.dev"];
+const DEFAULT_REDIRECT_SCHEMES = ["cursor", "vscode", "vscode-insiders", "windsurf"];
 const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
 export function mcpEnabled(): boolean {
@@ -27,7 +28,7 @@ export function resourceUrl(): string {
 
 const WORKSPACE_ID = /^[a-f0-9]{24}$/i;
 
-export const MCP_CLIENTS = ["claude", "chatgpt"] as const;
+export const MCP_CLIENTS = ["claude", "chatgpt", "claude-code", "codex", "gemini", "cursor", "vscode", "windsurf"] as const;
 export type McpClient = (typeof MCP_CLIENTS)[number];
 
 export type McpEndpoint = { workspaceId?: string; client?: McpClient };
@@ -89,8 +90,14 @@ export function allowedRedirectHosts(): string[] {
   return raw.split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
 }
 
+export function allowedRedirectSchemes(): string[] {
+  const raw = process.env.MCP_ALLOWED_REDIRECT_SCHEMES;
+  if (raw === undefined) return DEFAULT_REDIRECT_SCHEMES;
+  return raw.split(",").map((s) => s.trim().toLowerCase().replace(/:$/, "")).filter(Boolean);
+}
+
 export function allowsLoopbackRedirects(): boolean {
-  return process.env.MCP_ALLOW_LOOPBACK_REDIRECTS === "true" || process.env.NODE_ENV !== "production";
+  return process.env.MCP_ALLOW_LOOPBACK_REDIRECTS !== "false";
 }
 
 export function isLoopbackHost(hostname: string): boolean {
