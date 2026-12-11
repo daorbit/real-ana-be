@@ -109,7 +109,7 @@ router.post("/ask", async (req: Request, res: Response) => {
       .status(503)
       .json({
         error:
-          "The assistant is not available right now. Email daorbit2k25@gmail.com.",
+          "The assistant is not available right now. Email ask@daorbit.in.",
       });
   }
 
@@ -117,7 +117,7 @@ router.post("/ask", async (req: Request, res: Response) => {
   if (await rateLimited(ip)) {
     return res.status(429).json({
       error:
-        "That is a lot of questions. For anything more, email daorbit2k25@gmail.com — a person will answer.",
+        "That is a lot of questions. For anything more, email ask@daorbit.in — a person will answer.",
     });
   }
 
