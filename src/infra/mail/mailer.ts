@@ -70,6 +70,11 @@ export function mailFrom(displayName?: string): string {
   return address ? `"${name}" <${address}>` : "";
 }
 
+export function mailReplyTo(override?: string): { replyTo: string } | Record<string, never> {
+  const address = override || process.env.SMTP_REPLY_TO?.trim();
+  return address ? { replyTo: address } : {};
+}
+
 export type SendOptions = {
   cc?: string[];
   replyTo?: string;
@@ -138,6 +143,7 @@ export async function sendBulk(
 ): Promise<SendResult[]> {
   const transport = getTransport();
   const from = mailFrom();
+  const replyTo = mailReplyTo();
   const results: SendResult[] = [];
   // The designed layouts reference their banner by cid, so the part has to be
   // on every message that uses one.
@@ -148,6 +154,7 @@ export async function sendBulk(
     try {
       await transport.sendMail({
         from,
+        ...replyTo,
         to: person.name ? `"${person.name}" <${person.email}>` : person.email,
         subject: personalize(subject, person),
         text,
@@ -211,7 +218,7 @@ export async function sendOne(
     from: mailFrom(options.fromName),
     to: to.name ? `"${to.name}" <${to.email}>` : to.email,
     ...(options.cc?.length ? { cc: options.cc } : {}),
-    ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+    ...mailReplyTo(options.replyTo),
     subject,
     text,
     // Everything goes out branded — an unstyled fallback would be the one
