@@ -29,7 +29,7 @@ const SIGN_IN_WINDOW_MS = 10 * 60 * 1000;
 
 function siteOr400(req: Request, res: Response) {
   const site = passkeySite(req);
-  if (!site) res.status(400).json({ error: "face unlock only works from the Quantalog dashboard" });
+  if (!site) res.status(400).json({ error: "Face ID and fingerprint only work from the Quantalog dashboard" });
   return site;
 }
 

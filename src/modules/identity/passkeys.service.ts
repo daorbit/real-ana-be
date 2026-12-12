@@ -126,7 +126,7 @@ export async function signInOptions(site: PasskeySite) {
 
 export async function unlockOptions(userId: string, site: PasskeySite) {
   const keys = await Passkey.find({ userId, rpId: site.rpId }).select("credentialId transports").lean();
-  if (!keys.length) throw new PasskeyError(400, "face unlock isn't set up on this account");
+  if (!keys.length) throw new PasskeyError(400, "Face ID and fingerprint aren't set up on this account");
   const options = await generateAuthenticationOptions({
     rpID: site.rpId,
     userVerification: "required",
@@ -146,7 +146,7 @@ async function verifyAssertion(
 
   const passkey = await Passkey.findOne({ credentialId: assertion.id, rpId: challenge.rpId });
   if (!passkey || (userId && String(passkey.userId) !== userId)) {
-    throw new PasskeyError(401, "this device isn't set up for face unlock");
+    throw new PasskeyError(401, "this device isn't set up for Face ID or fingerprint");
   }
 
   const verification = await verifyAuthenticationResponse({
@@ -174,7 +174,7 @@ export async function finishSignIn(challengeId: unknown, response: unknown) {
   const challenge = await takeChallenge(challengeId, "login", null);
   const userId = await verifyAssertion(challenge, response, null);
   const user = await User.findById(userId);
-  if (!user) throw new PasskeyError(401, "this device isn't set up for face unlock");
+  if (!user) throw new PasskeyError(401, "this device isn't set up for Face ID or fingerprint");
   return user;
 }
 
