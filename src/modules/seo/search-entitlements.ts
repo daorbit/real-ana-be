@@ -10,6 +10,7 @@ export type SearchEntitlement = {
   insightRows: number | undefined;
   pageViews: boolean;
   inspectionQuota: number;
+  trackedKeywords: number;
 };
 
 export class SearchPlanDenied extends Error {
@@ -33,7 +34,17 @@ export async function searchEntitlement(workspaceId: string): Promise<SearchEnti
     insightRows: plan.searchInsights === "limited" ? SEARCH_INSIGHTS_LIMITED_ROWS : undefined,
     pageViews: plan.searchPageViews,
     inspectionQuota: plan.monthlyInspectionQuota,
+    trackedKeywords: plan.searchTrackedKeywords,
   };
+}
+
+export function ensureTrackedKeywords(ent: SearchEntitlement, count: number) {
+  if (count <= ent.trackedKeywords) return;
+  throw new SearchPlanDenied(
+    `The ${ent.planName} plan tracks up to ${ent.trackedKeywords} keywords per site. Upgrade to track more.`,
+    { kind: "search_keywords", label: "Tracked keywords", plan: ent.planName },
+    "quota_exceeded",
+  );
 }
 
 function historyLabel(days: number) {

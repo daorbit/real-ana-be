@@ -670,6 +670,7 @@ export async function quotaSummary(workspaceId: string) {
       rowLimit: plan.searchRowLimit,
       insights: plan.searchInsights,
       pageViews: plan.searchPageViews,
+      trackedKeywords: plan.searchTrackedKeywords,
       inspections: {
         planQuota: plan.monthlyInspectionQuota,
         used: (sub.get("inspectionsUsed") as number) ?? 0,

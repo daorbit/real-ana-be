@@ -87,7 +87,7 @@ export function isUsablePermission(permissionLevel: string): boolean {
   return permissionLevel !== "" && permissionLevel !== "siteUnverifiedUser";
 }
 
-type Metrics = { clicks: number; impressions: number; ctr: number; position: number };
+export type Metrics = { clicks: number; impressions: number; ctr: number; position: number };
 
 export async function searchSiteRef(workspaceId: string, siteId: string): Promise<SiteRef | null> {
   const [link, connection] = await Promise.all([
@@ -257,7 +257,7 @@ function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function periods(days: number) {
+export function periods(days: number) {
   const end = new Date(Date.now() - DAY_MS);
   const start = new Date(end.getTime() - (days - 1) * DAY_MS);
   const previousEnd = new Date(start.getTime() - DAY_MS);
@@ -268,7 +268,7 @@ function periods(days: number) {
   };
 }
 
-function metricsOf(row?: SearchAnalyticsRow): Metrics {
+export function metricsOf(row?: SearchAnalyticsRow): Metrics {
   return {
     clicks: row?.clicks ?? 0,
     impressions: row?.impressions ?? 0,

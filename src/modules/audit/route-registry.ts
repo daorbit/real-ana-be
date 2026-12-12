@@ -190,6 +190,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { method: "POST", pattern: route(`${SITE}/search-console/sitemaps`), action: "sitemap.submitted", kind: "sitemap" },
   { method: "DELETE", pattern: route(`${SITE}/search-console/sitemaps`), action: "sitemap.removed", kind: "sitemap" },
   { method: "POST", pattern: route(`${SITE}/search-console/refresh`), action: null },
+  { method: "PUT", pattern: route(`${SITE}/search-console/keywords`), action: "search_console.keywords_changed", kind: "search_console" },
+  { method: "POST", pattern: route(`${SITE}/search-console/keywords`), action: "search_console.keywords_changed", kind: "search_console" },
   { method: "POST", pattern: route(`${SITE}/search-console/indexing/check`), action: null },
 
   { method: "DELETE", pattern: route("/google-analytics"), action: "google_analytics.disconnected", kind: "google_analytics" },

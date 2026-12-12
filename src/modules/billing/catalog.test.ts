@@ -24,6 +24,7 @@ const NUMERIC_LIMITS = [
   "monthlySubmissionQuota",
   "maxMediaAssets",
   "searchMaxDays",
+  "searchTrackedKeywords",
   "monthlyInspectionQuota",
   "maxDashboards",
   "maxEmbeds",

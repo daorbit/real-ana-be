@@ -47,6 +47,7 @@ export type PlanCatalogEntry = {
   searchRowLimit: number | null;
   searchInsights: SearchInsightsAccess;
   searchPageViews: boolean;
+  searchTrackedKeywords: number;
   monthlyInspectionQuota: number;
   maxDashboards: number;
   maxEmbeds: number;
@@ -91,7 +92,7 @@ const PLAN_CATALOG_INCREMENTAL: PlanCatalogEntry[] = [
       "3 scheduled social posts",
       "Monthly report by email",
       "Shareable public dashboard",
-      "Google Search visibility: last 7 days, top 10 queries & pages",
+      "Google Search visibility: last 7 days, top 10 queries & pages, 3 tracked keywords",
       "1 custom dashboard",
       "2 goal targets",
       "1 website popup",
@@ -117,6 +118,7 @@ const PLAN_CATALOG_INCREMENTAL: PlanCatalogEntry[] = [
     searchRowLimit: 10,
     searchInsights: "none",
     searchPageViews: false,
+    searchTrackedKeywords: 3,
     monthlyInspectionQuota: 0,
     maxDashboards: 1,
     maxEmbeds: 0,
@@ -149,7 +151,7 @@ const PLAN_CATALOG_INCREMENTAL: PlanCatalogEntry[] = [
       "Custom comparison periods",
       "Scheduled LinkedIn posts, including repeating",
       "Lead capture forms with email notifications",
-      "Google Search visibility: 3 months, every query & page, search insights",
+      "Google Search visibility: 3 months, every query & page, search insights, 25 tracked keywords",
       "100 Google index checks / month",
       "10 custom dashboards & 5 embedded widgets",
       "10 goal targets",
@@ -177,6 +179,7 @@ const PLAN_CATALOG_INCREMENTAL: PlanCatalogEntry[] = [
     searchRowLimit: null,
     searchInsights: "limited",
     searchPageViews: true,
+    searchTrackedKeywords: 25,
     monthlyInspectionQuota: 100,
     maxDashboards: 10,
     maxEmbeds: 5,
@@ -210,7 +213,7 @@ const PLAN_CATALOG_INCREMENTAL: PlanCatalogEntry[] = [
       "Year-over-year comparison",
       "500 scheduled social posts at a time",
       "Lead capture forms with file uploads",
-      "Google Search visibility: 16 months with full insights",
+      "Google Search visibility: 16 months with full insights, 100 tracked keywords",
       "1,000 Google index checks / month",
       "50 custom dashboards & 100 embedded widgets",
       "30 goal targets",
@@ -237,6 +240,7 @@ const PLAN_CATALOG_INCREMENTAL: PlanCatalogEntry[] = [
     searchRowLimit: null,
     searchInsights: "full",
     searchPageViews: true,
+    searchTrackedKeywords: 100,
     monthlyInspectionQuota: 1000,
     maxDashboards: 50,
     maxEmbeds: 100,
@@ -280,12 +284,12 @@ const SUPERSEDES: Record<string, string[]> = {
   "Scheduled LinkedIn posts, including repeating": ["3 scheduled social posts"],
   "Lead capture forms with email notifications": ["1 lead capture form, up to 100 submissions / month"],
   "Lead capture forms with file uploads": ["Lead capture forms with email notifications"],
-  "Google Search visibility: 3 months, every query & page, search insights": [
-    "Google Search visibility: last 7 days, top 10 queries & pages",
+  "Google Search visibility: 3 months, every query & page, search insights, 25 tracked keywords": [
+    "Google Search visibility: last 7 days, top 10 queries & pages, 3 tracked keywords",
   ],
-  "Google Search visibility: 16 months with full insights": [
-    "Google Search visibility: 3 months, every query & page, search insights",
-    "Google Search visibility: last 7 days, top 10 queries & pages",
+  "Google Search visibility: 16 months with full insights, 100 tracked keywords": [
+    "Google Search visibility: 3 months, every query & page, search insights, 25 tracked keywords",
+    "Google Search visibility: last 7 days, top 10 queries & pages, 3 tracked keywords",
   ],
   "1,000 Google index checks / month": ["100 Google index checks / month"],
   "10 custom dashboards & 5 embedded widgets": ["1 custom dashboard"],

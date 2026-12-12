@@ -36,6 +36,13 @@ import {
   submitSitemap,
 } from "../../modules/seo/search-sitemaps.service.js";
 import { parseSearchFilters } from "../../modules/seo/search-filters.js";
+import { normalizeKeyword, parseKeywordList } from "../../modules/seo/search-keywords.js";
+import {
+  getCompetingPages,
+  getTrackedKeywords,
+  readTrackedQueries,
+  saveTrackedQueries,
+} from "../../modules/seo/search-keywords.service.js";
 import { checkNextPages, getSearchIndexing } from "../../modules/seo/search-indexing.service.js";
 import { inspectPage } from "../../modules/seo/search-inspections.service.js";
 import { clampDevice, getPageVitals, getWebVitals } from "../../modules/seo/web-vitals.service.js";
@@ -44,6 +51,7 @@ import { AppError, badRequest } from "../../shared/errors/index.js";
 import {
   ensureSearchDays,
   ensureSearchInsights,
+  ensureTrackedKeywords,
   searchEntitlement,
   SearchPlanDenied,
   type SearchEntitlement,
@@ -255,6 +263,48 @@ router.get(
     ensureSearchInsights(ent);
     const { days, type, filters } = searchRequest(req, ent);
     return getSearchInsights(site, days, type, ent.insightRows, filters);
+  }),
+);
+
+router.get(
+  "/:wid/sites/:siteId/search-console/keywords",
+  withLinkedSite(async (site, req, ent) => {
+    const { days, type } = searchRequest(req, ent);
+    return { ...(await getTrackedKeywords(site, days, type)), limit: ent.trackedKeywords };
+  }),
+);
+
+router.put(
+  "/:wid/sites/:siteId/search-console/keywords",
+  withLinkedSite(async (site, req, ent) => {
+    const queries = parseKeywordList(req.body?.queries);
+    const current = await readTrackedQueries(site.siteId);
+    if (queries.length > current.length) ensureTrackedKeywords(ent, queries.length);
+    const saved = await saveTrackedQueries(site.siteId, queries);
+    return { queries: saved.map((item) => item.query), limit: ent.trackedKeywords };
+  }, "editor"),
+);
+
+router.post(
+  "/:wid/sites/:siteId/search-console/keywords",
+  withLinkedSite(async (site, req, ent) => {
+    const query = normalizeKeyword(req.body?.query);
+    if (!query) throw badRequest("query is required");
+    const current = await readTrackedQueries(site.siteId);
+    const queries = current.map((item) => item.query);
+    if (queries.includes(query)) return { queries, limit: ent.trackedKeywords, added: false };
+    ensureTrackedKeywords(ent, queries.length + 1);
+    const saved = await saveTrackedQueries(site.siteId, [...queries, query]);
+    return { queries: saved.map((item) => item.query), limit: ent.trackedKeywords, added: true };
+  }, "editor"),
+);
+
+router.get(
+  "/:wid/sites/:siteId/search-console/competing",
+  withLinkedSite((site, req, ent) => {
+    ensureSearchInsights(ent);
+    const { days, type } = searchRequest(req, ent);
+    return getCompetingPages(site, days, type, ent.insightRows);
   }),
 );
 
