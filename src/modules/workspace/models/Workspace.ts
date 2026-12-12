@@ -32,6 +32,12 @@ const workspaceSchema = new Schema(
 
     navPrefs: { type: navPrefsSchema, default: undefined },
 
+    setup: {
+      useCases: { type: [String], default: undefined },
+      done: { type: [String], default: undefined },
+      dismissedAt: { type: Date, default: undefined },
+    },
+
     apps: {
       compare: {
         enabled: { type: Boolean, default: false },

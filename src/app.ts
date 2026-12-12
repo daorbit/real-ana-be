@@ -49,6 +49,7 @@ import whatsappRoutes from "./http/routes/whatsapp.js";
 import segmentRoutes from "./http/routes/segments.js";
 import brandingRoutes from "./http/routes/branding.js";
 import navPrefsRoutes from "./http/routes/nav-prefs.js";
+import workspaceSetupRoutes from "./http/routes/workspace-setup.js";
 import mediaRoutes from "./http/routes/media.js";
 import markerRoutes from "./http/routes/markers.js";
 import memberRoutes from "./http/routes/members.js";
@@ -272,6 +273,7 @@ app.use("/api/workspaces/:wid/whatsapp", dashboardCors, requireUnlocked, whatsap
 app.use("/api/workspaces/:wid/segments", dashboardCors, requireUnlocked, segmentRoutes);
 app.use("/api/workspaces/:wid/branding", dashboardCors, requireUnlocked, brandingRoutes);
 app.use("/api/workspaces/:wid/nav", dashboardCors, requireUnlocked, navPrefsRoutes);
+app.use("/api/workspaces/:wid/setup", dashboardCors, requireUnlocked, workspaceSetupRoutes);
 app.use("/api/workspaces/:wid/media", dashboardCors, requireUnlocked, mediaRoutes);
 app.use("/api/workspaces/:wid/markers", dashboardCors, requireUnlocked, markerRoutes);
 app.use("/api/workspaces/:wid/dashboards", dashboardCors, requireUnlocked, dashboardRoutes);

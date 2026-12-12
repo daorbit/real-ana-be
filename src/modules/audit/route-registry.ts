@@ -155,6 +155,15 @@ export const ROUTE_RULES: RouteRule[] = [
   { method: "POST", pattern: route("/nav/links/[^/]+/logo"), action: "sidebar.updated", kind: "sidebar" },
   { method: "DELETE", pattern: route("/nav/links/[^/]+/logo"), action: "sidebar.updated", kind: "sidebar" },
 
+  {
+    method: "PUT",
+    pattern: route("/setup/use-cases"),
+    action: "workspace.changed",
+    kind: "workspace",
+    meta: (body) => ({ useCases: Array.isArray(body.useCases) ? body.useCases.join(", ") : "" }),
+  },
+  { method: "PUT", pattern: route("/setup/steps/[^/]+"), action: null },
+  { method: "PUT", pattern: route("/setup/dismissed"), action: null },
   { method: "PUT", pattern: route("/layout"), action: null },
   { method: "PUT", pattern: route("/theme"), action: null },
   { method: "POST", pattern: route("/onboarding-ai/copy"), action: null },
