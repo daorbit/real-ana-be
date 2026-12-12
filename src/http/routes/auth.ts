@@ -84,7 +84,7 @@ function demoUser() {
  * and never calls `/me` again (the common case) would otherwise never learn
  * what plan it's on until the next full page load.
  */
-async function publicUser(user: InstanceType<typeof User>) {
+export async function publicUser(user: InstanceType<typeof User>) {
   return {
     id: user.id,
     email: user.email,
@@ -110,6 +110,7 @@ async function publicUser(user: InstanceType<typeof User>) {
     screenLockEnabled: Boolean(user.screenLockEnabled),
     hasPin: Boolean(user.pinHash),
     locked: Boolean(user.lockedAt),
+    passkeyCount: user.passkeyCount ?? 0,
 
     signupSource: user.passwordHash
       ? "email"

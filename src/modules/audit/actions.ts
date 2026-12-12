@@ -21,6 +21,8 @@ export const AUDIT_ACTIONS = {
   "account.sessions_revoked": "account",
   "account.screen_lock_enabled": "account",
   "account.screen_lock_disabled": "account",
+  "account.passkey_added": "account",
+  "account.passkey_removed": "account",
   "account.impersonated": "account",
   "account.role_changed": "account",
 
