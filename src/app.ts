@@ -6,7 +6,6 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { TRACKER_VERSION } from "./modules/analytics/stats.service.js";
 import authRoutes from "./http/routes/auth.js";
-import passkeyRoutes from "./http/routes/passkeys.js";
 import linkedinRoutes from "./http/routes/linkedin.js";
 import githubRoutes from "./http/routes/github.js";
 import googleLoginRoutes from "./http/routes/google-login.js";
@@ -245,7 +244,6 @@ app.use("/api/auth/search-console", searchConsoleAuthRoutes);
 // prefix: a schedule publishes with that user's own LinkedIn token.
 app.use("/api/social/posts", dashboardCors, requireUnlocked, socialPostRoutes);
 
-app.use("/api/auth/passkeys", dashboardCors, passkeyRoutes);
 app.use("/api/auth", dashboardCors, authRoutes);
 
 app.use("/api/workspaces/:wid", auditTrail);
