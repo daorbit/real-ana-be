@@ -166,7 +166,7 @@ export async function sendTestAlert(workspace: { id: string; name: string }): Pr
     title,
     summary,
     siteId: "",
-    link: "/app/alerts",
+    link: "/app/growth-radar?tab=alerts",
     notification: { type: "alert.triggered", data: { rule: "test", title, summary } },
   };
   return deliverAlerts(workspace, [sample], config.channels);
